@@ -52,6 +52,7 @@ SPDX-License-Identifier: GPL-3.0-or-later OR MIT
       </property>
       <property name="custom_test_classes" type="array">
         <element value="Otherguise_Test_Database_Case"/>
+        <element value="Otherguise_Test_Transfer_Case"/>
       </property>
     </properties>
   </rule>
@@ -70,6 +71,7 @@ SPDX-License-Identifier: GPL-3.0-or-later OR MIT
     <properties>
       <property name="custom_test_classes" type="array">
         <element value="Otherguise_Test_Database_Case"/>
+        <element value="Otherguise_Test_Transfer_Case"/>
       </property>
     </properties>
   </rule>

@@ -12,6 +12,7 @@ namespace Otherguise\Books\Cli;
 
 use Otherguise\Books\Section\SectionException;
 use Otherguise\Books\Section\Sections;
+use Otherguise\Books\Transfer\SectionTransfer;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -29,6 +30,13 @@ final class SectionCommand {
 	 * @var Sections
 	 */
 	private $sections;
+
+	/**
+	 * Moves a section to another site (slice 236).
+	 *
+	 * @var SectionTransfer|null
+	 */
+	private $transfer;
 
 	/**
 	 * Prints a line.
@@ -54,12 +62,14 @@ final class SectionCommand {
 	/**
 	 * Builds the command.
 	 *
-	 * @param Sections      $sections The sections (with a store that trusts the command line).
-	 * @param callable|null $log      Default `WP_CLI::log`.
-	 * @param callable|null $success  Default `WP_CLI::success`.
-	 * @param callable|null $fail     Default `WP_CLI::error`.
+	 * @param Sections             $sections The sections (with a store that trusts the command line).
+	 * @param callable|null        $log      Default `WP_CLI::log`.
+	 * @param callable|null        $success  Default `WP_CLI::success`.
+	 * @param callable|null        $fail     Default `WP_CLI::error`.
+	 * @param SectionTransfer|null $transfer The transfer of a section (the commands `export`, `check`, `import`, `unimport`).
 	 */
-	public function __construct( Sections $sections, $log = null, $success = null, $fail = null ) {
+	public function __construct( Sections $sections, $log = null, $success = null, $fail = null, ?SectionTransfer $transfer = null ) {
+		$this->transfer = $transfer;
 		$this->sections = $sections;
 		$this->log      = $log ?? array( 'WP_CLI', 'log' );
 		$this->success  = $success ?? array( 'WP_CLI', 'success' );
@@ -356,5 +366,55 @@ final class SectionCommand {
 		}
 
 		return array_values( $ids );
+	}
+
+	/**
+	 * Writes a section, its units and their relations to a file, to move them to another site (slice 236).
+	 *
+	 * ## OPTIONS
+	 *
+	 * <section>
+	 * : Id or slug of the section.
+	 *
+	 * --to=<file>
+	 * : The file to write (JSON).
+	 *
+	 * [--force]
+	 * : Replace the file when it exists.
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Named arguments.
+	 * @return void
+	 */
+	public function export( $args, $assoc_args ) {
+		if ( null === $this->transfer ) {
+			( $this->fail )( 'The transfer of a section is not available here.' );
+			return;
+		}
+
+		$done = $this->transfer->export( (string) ( $args[0] ?? '' ), (string) ( $assoc_args['to'] ?? '' ), isset( $assoc_args['force'] ) );
+
+		if ( ! $done['ok'] ) {
+			( $this->fail )( $done['error'] );
+			return;
+		}
+
+		( $this->log )( 'Uid: ' . $done['uid'] );
+
+		foreach ( array(
+			'meta_left' => 'Meta left out (not on the allow-list)',
+			'skipped'   => 'Relations left out (no name without an id of this site)',
+			'absolute'  => 'Absolute addresses of this site still in the text',
+		) as $key => $label ) {
+			if ( array() !== $done[ $key ] ) {
+				( $this->log )( $label . ': ' . implode( ', ', array_map( 'strval', $done[ $key ] ) ) );
+			}
+		}
+
+		foreach ( $done['unknown'] as $lost ) {
+			( $this->log )( 'An id that is not an attachment, in a block of ' . $lost['post'] . ': ' . $lost['id'] );
+		}
+
+		( $this->success )( sprintf( '%d post(s), %d relation(s), %d attachment(s), %d project reference(s) written to %s.', $done['posts'], $done['relations'], $done['attachments'], $done['projects'], $done['file'] ) );
 	}
 }

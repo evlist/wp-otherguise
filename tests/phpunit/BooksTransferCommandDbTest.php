@@ -1,0 +1,154 @@
+<?php
+/**
+ * SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Tests of the commands that move a section (slice 236).
+ *
+ * @package Otherguise
+ */
+
+use Otherguise\Books\Cli\SectionCommand;
+use Otherguise\Books\Transfer\SectionTransfer;
+
+require_once __DIR__ . '/support/class-otherguise-test-transfer-case.php';
+
+/**
+ * `wp otherguise books section export`.
+ *
+ * @covers \Otherguise\Books\Cli\SectionCommand
+ * @covers \Otherguise\Books\Transfer\SectionTransfer
+ */
+class BooksTransferCommandDbTest extends Otherguise_Test_Transfer_Case {
+	/**
+	 * What the command printed.
+	 *
+	 * @var string[]
+	 */
+	private $out = array();
+
+	/**
+	 * The file that a test writes.
+	 *
+	 * @var string
+	 */
+	private $file;
+
+	/**
+	 * Cleans up.
+	 *
+	 * @return void
+	 */
+	protected function tearDown(): void {
+		if ( null !== $this->file && file_exists( $this->file ) ) {
+			unlink( $this->file );
+		}
+
+		parent::tearDown();
+	}
+
+	/**
+	 * Builds the command with a transfer on the stand-in of the site.
+	 *
+	 * @param bool $with Whether the command has a transfer.
+	 * @return SectionCommand
+	 */
+	private function command( $with = true ) {
+		$this->file = sys_get_temp_dir() . '/otherguise-transfer-' . bin2hex( random_bytes( 4 ) ) . '.json';
+		$out        = &$this->out;
+
+		return new SectionCommand(
+			$this->sections,
+			static function ( $line ) use ( &$out ) {
+				$out[] = 'log: ' . $line;
+			},
+			static function ( $line ) use ( &$out ) {
+				$out[] = 'success: ' . $line;
+			},
+			static function ( $line ) use ( &$out ) {
+				$out[] = 'error: ' . $line;
+			},
+			$with ? new SectionTransfer( $this->sections, $this->statements(), $this->site ) : null
+		);
+	}
+
+	/**
+	 * The export writes a JSON file and says what it holds.
+	 *
+	 * @return void
+	 */
+	public function test_export_writes_the_file(): void {
+		$this->site->posts[100]['slug'] = 'pyrenees';
+
+		$this->command()->export( array( 'pyrenees' ), array( 'to' => $this->file ) );
+
+		$document = json_decode( (string) file_get_contents( $this->file ), true );
+
+		$this->assertSame( 'otherguise-books-section', $document['format'] );
+		$this->assertCount( 6, $document['posts'] );
+		$this->assertStringContainsString( 'success: 6 post(s)', implode( "\n", $this->out ) );
+		$this->assertStringContainsString( 'Uid: ' . $document['uid'], implode( "\n", $this->out ) );
+	}
+
+	/**
+	 * The refusals: no file, a post that is not a section, an unknown post, a file that exists.
+	 *
+	 * @return void
+	 */
+	public function test_export_refusals(): void {
+		$command = $this->command();
+
+		$command->export( array( '100' ), array() );
+		$command->export( array( '1' ), array( 'to' => $this->file ) );
+		$command->export( array( 'nothing' ), array( 'to' => $this->file ) );
+
+		$this->assertStringContainsString( 'error: The option --to=<file> is needed.', $this->out[0] . '' );
+		$this->assertStringContainsString( 'is not a section', $this->out[1] );
+		$this->assertStringContainsString( 'There is no post "nothing"', $this->out[2] );
+		$this->assertFileDoesNotExist( $this->file );
+
+		file_put_contents( $this->file, 'old' );
+		$command->export( array( '100' ), array( 'to' => $this->file ) );
+
+		$this->assertStringContainsString( 'exists: add --force', $this->out[3] );
+		$this->assertSame( 'old', file_get_contents( $this->file ), 'Nothing is replaced without --force.' );
+
+		$command->export(
+			array( '100' ),
+			array(
+				'to' => $this->file,
+				'force' => true,
+			)
+		);
+
+		$this->assertStringContainsString( 'otherguise-books-section', (string) file_get_contents( $this->file ) );
+	}
+
+	/**
+	 * What is left out is said.
+	 *
+	 * @return void
+	 */
+	public function test_export_says_what_it_leaves_out(): void {
+		$this->site->posts[1]['meta_left'] = array( '_yoast_x' );
+		$this->site->posts[2]['content']   = '<!-- wp:image {"id":999} --><img class="wp-image-999"/><!-- /wp:image -->';
+
+		$this->command()->export( array( '100' ), array( 'to' => $this->file ) );
+
+		$printed = implode( "\n", $this->out );
+
+		$this->assertStringContainsString( 'Meta left out (not on the allow-list): _yoast_x', $printed );
+		$this->assertStringContainsString( 'An id that is not an attachment, in a block of https://testing.example/?p=2: 999', $printed );
+	}
+
+	/**
+	 * Without a transfer the command stops.
+	 *
+	 * @return void
+	 */
+	public function test_export_without_a_transfer(): void {
+		$this->command( false )->export( array( '100' ), array( 'to' => $this->file ) );
+
+		$this->assertSame( array( 'error: The transfer of a section is not available here.' ), $this->out );
+	}
+}

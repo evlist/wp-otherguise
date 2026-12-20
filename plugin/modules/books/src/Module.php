@@ -21,6 +21,7 @@ use Otherguise\Books\Cli\ProfileCommand;
 use Otherguise\Books\Cli\ProjectCommand;
 use Otherguise\Books\Cli\RendererCommand;
 use Otherguise\Books\Cli\SectionCommand;
+use Otherguise\Books\Transfer\SectionTransfer;
 use Otherguise\Books\Cli\SizesCommand;
 use Otherguise\Books\Images\PrintFallback;
 use Otherguise\Books\Images\PrintSizes;
@@ -342,7 +343,7 @@ final class Module implements ModuleInterface, DescribedModule {
 	 */
 	public function register_command() {
 		\WP_CLI::add_command( 'otherguise books sizes', new SizesCommand( new PrintSizes( new PageFormat() ) ) );
-		\WP_CLI::add_command( 'otherguise books section', new SectionCommand( $this->sections( true ) ) );
+		\WP_CLI::add_command( 'otherguise books section', new SectionCommand( $this->sections( true ), null, null, null, SectionTransfer::on_wordpress( $this->sections( true ) ) ) );
 		\WP_CLI::add_command( 'otherguise books merge-log', new MergeLogCommand( new MergeLog() ) );
 		\WP_CLI::add_command( 'otherguise books pagination', new PaginationCommand( $this->sections( true ), null, null, null, null, null, static fn( $key ) => self::store()->read_manifest( $key ) ) );
 		\WP_CLI::add_command( 'otherguise books profile', new ProfileCommand( $this->projects(), new WordPressProjects() ) );
