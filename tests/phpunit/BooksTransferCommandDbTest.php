@@ -35,6 +35,13 @@ class BooksTransferCommandDbTest extends Otherguise_Test_Transfer_Case {
 	private $file;
 
 	/**
+	 * The second site, when a test has one.
+	 *
+	 * @var Otherguise_Test_Transfer_Site|null
+	 */
+	private $target;
+
+	/**
 	 * Cleans up.
 	 *
 	 * @return void
@@ -150,5 +157,92 @@ class BooksTransferCommandDbTest extends Otherguise_Test_Transfer_Case {
 		$this->command( false )->export( array( '100' ), array( 'to' => $this->file ) );
 
 		$this->assertSame( array( 'error: The transfer of a section is not available here.' ), $this->out );
+	}
+
+	/**
+	 * A command on a second site (its ids start at 2000), with the file of the first.
+	 *
+	 * @return SectionCommand
+	 */
+	private function target_command() {
+		$objects = array();
+
+		foreach ( range( 2001, 2012 ) as $id ) {
+			$objects[] = new WP_Post( $id, 'page' );
+		}
+
+		otherguise_test_wp_objects( $objects );
+
+		$target       = new Otherguise_Test_Transfer_Site();
+		$target->next = 2000;
+		$out          = &$this->out;
+
+		$this->target = $target;
+
+		return new SectionCommand(
+			$this->sections,
+			static function ( $line ) use ( &$out ) {
+				$out[] = 'log: ' . $line;
+			},
+			static function ( $line ) use ( &$out ) {
+				$out[] = 'success: ' . $line;
+			},
+			static function ( $line ) use ( &$out ) {
+				$out[] = 'error: ' . $line;
+			},
+			new SectionTransfer( $this->sections, $this->statements(), $target )
+		);
+	}
+
+	/**
+	 * The check says what the import would do and writes nothing; the import does it and can be repeated.
+	 *
+	 * @return void
+	 */
+	public function test_check_and_import(): void {
+		$this->command()->export( array( '100' ), array( 'to' => $this->file ) );
+
+		$this->out = array();
+		$command   = $this->target_command();
+
+		$command->check( array( $this->file ), array() );
+
+		$this->assertStringContainsString( '[dry run, nothing written] 6 post(s) to create, 0 to update, 0 unchanged; 7 relation(s).', implode( "\n", $this->out ) );
+		$this->assertSame( array(), $this->target->posts );
+
+		$this->out = array();
+
+		$command->import( array( $this->file ), array( 'status' => 'pending' ) );
+
+		$this->assertStringContainsString( 'success: 6 post(s) to create', implode( "\n", $this->out ) );
+		$this->assertCount( 6, $this->target->posts );
+
+		$this->out = array();
+
+		$command->import( array( $this->file ), array() );
+
+		$this->assertStringContainsString( 'success: 0 post(s) to create, 0 to update, 6 unchanged', implode( "\n", $this->out ) );
+		$this->assertCount( 6, $this->target->posts );
+	}
+
+	/**
+	 * A missing file, a file that is not a section file and a wrong status are refused.
+	 *
+	 * @return void
+	 */
+	public function test_import_refusals(): void {
+		$command = $this->target_command();
+
+		$command->check( array( '/nowhere/file.json' ), array() );
+
+		$this->file = sys_get_temp_dir() . '/otherguise-transfer-bad.json';
+		file_put_contents( $this->file, '{"format":"other"}' );
+
+		$command->import( array( $this->file ), array() );
+		$command->import( array( $this->file ), array( 'status' => 'bogus' ) );
+
+		$this->assertStringContainsString( 'error: The file "/nowhere/file.json" cannot be read.', $this->out[0] );
+		$this->assertStringContainsString( 'error: This is not a section file', $this->out[1] );
+		$this->assertStringContainsString( 'error: --status', $this->out[2] );
 	}
 }

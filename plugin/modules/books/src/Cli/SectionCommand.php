@@ -417,4 +417,94 @@ final class SectionCommand {
 
 		( $this->success )( sprintf( '%d post(s), %d relation(s), %d attachment(s), %d project reference(s) written to %s.', $done['posts'], $done['relations'], $done['attachments'], $done['projects'], $done['file'] ) );
 	}
+
+	/**
+	 * Says what a section file would do on this site, and writes nothing.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <file>
+	 * : The file written by `export`.
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Named arguments.
+	 * @return void
+	 */
+	public function check( $args, $assoc_args ) {
+		unset( $assoc_args );
+
+		$this->walk( (string) ( $args[0] ?? '' ), true, '' );
+	}
+
+	/**
+	 * Imports a section file: the posts (parents first), their meta and terms, the relations. Can be run twice.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <file>
+	 * : The file written by `export`.
+	 *
+	 * [--status=<status>]
+	 * : Status of the posts that are created (default: the status of the file). A post that exists keeps its status.
+	 *
+	 * [--dry-run]
+	 * : Say what would be done, write nothing.
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Named arguments.
+	 * @return void
+	 */
+	public function import( $args, $assoc_args ) {
+		$this->walk( (string) ( $args[0] ?? '' ), isset( $assoc_args['dry-run'] ), (string) ( $assoc_args['status'] ?? '' ) );
+	}
+
+	/**
+	 * Runs a check or an import and prints its report.
+	 *
+	 * @param string $file   The file.
+	 * @param bool   $dry    Write nothing.
+	 * @param string $status Status of the new posts.
+	 * @return void
+	 */
+	private function walk( $file, $dry, $status ) {
+		if ( null === $this->transfer ) {
+			( $this->fail )( 'The transfer of a section is not available here.' );
+			return;
+		}
+
+		$done = $this->transfer->import( $file, $dry, $status );
+
+		if ( ! $done['ok'] ) {
+			( $this->fail )( $done['error'] );
+			return;
+		}
+
+		( $this->log )( 'Uid: ' . $done['uid'] );
+
+		foreach ( array(
+			'diverged'            => 'Modified on this site after the last synchronisation (their content is replaced, the old one stays a revision)',
+			'missing_attachments' => 'Attachments this site does not have (nothing is copied)',
+			'missing_parents'     => 'Posts whose parent is not found',
+			'unmapped_ids'        => 'Ids in blocks that match no attachment of the file',
+			'terms_created'       => 'Terms ' . ( $dry ? 'to create' : 'created' ),
+			'skipped_relations'   => 'Relations left out (an end is missing)',
+			'failed_relations'    => 'Relations that failed',
+			'absolute'            => 'Absolute addresses still in the text',
+		) as $key => $label ) {
+			if ( array() !== $done[ $key ] ) {
+				( $this->log )( $label . ': ' . implode( '; ', array_map( 'strval', $done[ $key ] ) ) );
+			}
+		}
+
+		( $this->success )(
+			sprintf(
+				'%s%d post(s) to create, %d to update, %d unchanged; %d relation(s).',
+				$dry ? '[dry run, nothing written] ' : '',
+				count( $done['created'] ),
+				count( $done['updated'] ),
+				count( $done['same'] ),
+				$done['relations']
+			)
+		);
+	}
 }

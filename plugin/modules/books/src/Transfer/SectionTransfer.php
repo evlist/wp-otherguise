@@ -115,6 +115,55 @@ final class SectionTransfer {
 	}
 
 	/**
+	 * Says what a file would do on this site, and writes nothing.
+	 *
+	 * @param string $path The file.
+	 * @return array<string, mixed>
+	 */
+	public function check( $path ) {
+		return $this->read_file( (string) $path, true, '' );
+	}
+
+	/**
+	 * Imports a file: its posts, their meta, terms and relations.
+	 *
+	 * @param string $path   The file.
+	 * @param bool   $dry    Write nothing.
+	 * @param string $status Status of the posts that are created ('' for the status of the file).
+	 * @return array<string, mixed>
+	 */
+	public function import( $path, $dry = false, $status = '' ) {
+		if ( '' !== $status && ! in_array( $status, array( 'draft', 'pending', 'private', 'publish', 'future' ), true ) ) {
+			return $this->refusal( '--status: draft, pending, private, publish or future.' );
+		}
+
+		return $this->read_file( (string) $path, (bool) $dry, $status );
+	}
+
+	/**
+	 * Reads the file and walks it.
+	 *
+	 * @param string $path   The file.
+	 * @param bool   $dry    Write nothing.
+	 * @param string $status Status of the posts that are created.
+	 * @return array<string, mixed>
+	 */
+	private function read_file( $path, $dry, $status ) {
+		if ( '' === $path || ! is_file( $path ) || ! is_readable( $path ) ) {
+			return $this->refusal( 'The file "' . $path . '" cannot be read.' );
+		}
+
+		$document = json_decode( (string) file_get_contents( $path ), true );
+		$problem  = SectionImporter::problem( $document );
+
+		if ( '' !== $problem ) {
+			return $this->refusal( $problem );
+		}
+
+		return ( new SectionImporter( $this->statements, $this->site ) )->run( $document, $dry, $status );
+	}
+
+	/**
 	 * A refusal.
 	 *
 	 * @param string $message What is wrong.

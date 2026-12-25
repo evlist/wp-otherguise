@@ -85,7 +85,8 @@ final class BlockIds {
 		$content = (string) preg_replace_callback(
 			self::COMMENT,
 			static function ( $match ) use ( $blocks, $map ) {
-				$attribute = $blocks[ $match[1] ] ?? '';
+				$name      = false === strpos( $match[1], '/' ) ? 'core/' . $match[1] : $match[1];
+				$attribute = $blocks[ $name ] ?? '';
 
 				if ( '' === $attribute ) {
 					return $match[0];

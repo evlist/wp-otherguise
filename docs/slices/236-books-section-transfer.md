@@ -45,7 +45,7 @@ The exported content is applied; **the old content is kept as a WordPress revisi
 ## Slices
 
 - **236a**: the file format, the exporter, `section export`.
-- **236b**: `section check` and `section import` (ids, relations, revisions, `--dry-run`).
+- **236b** (coded, automated tests only): `section check` and `section import` (ids, relations, revisions, `--dry-run`, `--status`). `check` and `import --dry-run` are the same walk without any write. The import uid is the uid of the file, so `unimport` (236c) finds what a file created. A post that exists keeps its status; one modified after the file's `synced_at` is reported, not blocked. Relation failures (a predicate or an end the target refuses) are reported and do not stop the import. A dry run counts the terms it would create and does not check relations whose end is a term that will be created. Found while testing: core blocks are written `wp:image`, not `wp:core/image`; the id remapping now accepts both.
 - **236c**: `section unimport`, `--with-projects`, the reports.
 
 ## Honest limits
