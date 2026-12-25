@@ -245,4 +245,37 @@ class BooksTransferCommandDbTest extends Otherguise_Test_Transfer_Case {
 		$this->assertStringContainsString( 'error: This is not a section file', $this->out[1] );
 		$this->assertStringContainsString( 'error: --status', $this->out[2] );
 	}
+
+	/**
+	 * `unimport` takes a file or an uid, shows what it would do, and refuses anything else.
+	 *
+	 * @return void
+	 */
+	public function test_unimport_command(): void {
+		$this->command()->export( array( '100' ), array( 'to' => $this->file ) );
+
+		$command = $this->target_command();
+
+		$command->import( array( $this->file ), array() );
+
+		$this->out = array();
+
+		$command->unimport( array( $this->file ), array( 'dry-run' => true ) );
+
+		$this->assertStringContainsString( '[dry run, nothing changed] 6 post(s)', implode( "\n", $this->out ) );
+		$this->assertSame( array(), $this->target->trashed );
+
+		$this->out = array();
+
+		$command->unimport( array( $this->file ), array() );
+
+		$this->assertStringContainsString( 'success: 6 post(s) of the import', implode( "\n", $this->out ) );
+		$this->assertCount( 6, $this->target->trashed );
+
+		$this->out = array();
+
+		$command->unimport( array( 'nonsense' ), array() );
+
+		$this->assertStringContainsString( 'error: A file written by export', $this->out[0] );
+	}
 }

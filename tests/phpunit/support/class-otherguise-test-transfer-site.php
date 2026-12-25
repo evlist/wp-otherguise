@@ -309,7 +309,7 @@ final class Otherguise_Test_Transfer_Site implements TransferSite {
 	 * @return int[]
 	 */
 	public function created_by( $uid ) {
-		return array_keys( array_filter( $this->import_uid, static fn( $mine ) => $mine === $uid ) );
+		return array_values( array_diff( array_keys( array_filter( $this->import_uid, static fn( $mine ) => $mine === $uid ) ), $this->trashed ) );
 	}
 
 	/**

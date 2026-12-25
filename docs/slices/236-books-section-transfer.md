@@ -3,7 +3,7 @@
 
 # Slice 236 — Books: move a section from one site to another
 
-Status: **in progress** (236a, 236b, 236c). Dependencies: 223 (sections), 230 (projects). Requested on 2026-12-20 by the infrastructure session at Eric's request; Eric said **go** with the choices below.
+Status: **coded, never tried on a real WordPress** (236a, 236b, 236c). Dependencies: 223 (sections), 230 (projects). Requested on 2026-12-20 by the infrastructure session at Eric's request; Eric said **go** with the choices below.
 
 ## Why
 
@@ -46,7 +46,7 @@ The exported content is applied; **the old content is kept as a WordPress revisi
 
 - **236a**: the file format, the exporter, `section export`.
 - **236b** (coded, automated tests only): `section check` and `section import` (ids, relations, revisions, `--dry-run`, `--status`). `check` and `import --dry-run` are the same walk without any write. The import uid is the uid of the file, so `unimport` (236c) finds what a file created. A post that exists keeps its status; one modified after the file's `synced_at` is reported, not blocked. Relation failures (a predicate or an end the target refuses) are reported and do not stop the import. A dry run counts the terms it would create and does not check relations whose end is a term that will be created. Found while testing: core blocks are written `wp:image`, not `wp:core/image`; the id remapping now accepts both.
-- **236c**: `section unimport`, `--with-projects`, the reports.
+- **236c** (coded, automated tests only): `section unimport <file|uid> [--dry-run]` sends to the trash the posts that carry the import uid (the uid of the file; a post the import only updated is not touched, its former content is a revision; the relations are left so that a restore from the trash is whole; the command can be run twice). `export --with-projects` adds the projects whose root is the section and their printer profiles to the posts of the file (their `books/root` and `books/profile` relations travel and are remapped by guid; `_books_project` and `_books_profile` join the meta allow-list); without it the import reports the projects of the section that the target does not have (`missing_projects`).
 
 ## Honest limits
 

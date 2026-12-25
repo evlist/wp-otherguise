@@ -31,7 +31,7 @@ final class WordPressTransferSite implements TransferSite {
 	 * @return string[]
 	 */
 	public static function allowed_meta() {
-		$keys = apply_filters( 'books_transfer_meta', array( 'books_merge_limit', '_wp_page_template' ) );
+		$keys = apply_filters( 'books_transfer_meta', array( 'books_merge_limit', '_wp_page_template', '_books_project', '_books_profile' ) );
 
 		return is_array( $keys ) ? array_values( array_filter( $keys, 'is_string' ) ) : array();
 	}

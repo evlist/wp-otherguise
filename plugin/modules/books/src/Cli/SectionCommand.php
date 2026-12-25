@@ -382,6 +382,9 @@ final class SectionCommand {
 	 * [--force]
 	 * : Replace the file when it exists.
 	 *
+	 * [--with-projects]
+	 * : Also export the book projects whose root is the section, and their printer profiles (by default only references).
+	 *
 	 * @param array $args       Positional arguments.
 	 * @param array $assoc_args Named arguments.
 	 * @return void
@@ -392,7 +395,7 @@ final class SectionCommand {
 			return;
 		}
 
-		$done = $this->transfer->export( (string) ( $args[0] ?? '' ), (string) ( $assoc_args['to'] ?? '' ), isset( $assoc_args['force'] ) );
+		$done = $this->transfer->export( (string) ( $args[0] ?? '' ), (string) ( $assoc_args['to'] ?? '' ), isset( $assoc_args['force'] ), isset( $assoc_args['with-projects'] ) );
 
 		if ( ! $done['ok'] ) {
 			( $this->fail )( $done['error'] );
@@ -490,6 +493,7 @@ final class SectionCommand {
 			'skipped_relations'   => 'Relations left out (an end is missing)',
 			'failed_relations'    => 'Relations that failed',
 			'absolute'            => 'Absolute addresses still in the text',
+			'missing_projects'    => 'Projects of the section that this site does not have (export with --with-projects to move them)',
 		) as $key => $label ) {
 			if ( array() !== $done[ $key ] ) {
 				( $this->log )( $label . ': ' . implode( '; ', array_map( 'strval', $done[ $key ] ) ) );
@@ -506,5 +510,41 @@ final class SectionCommand {
 				$done['relations']
 			)
 		);
+	}
+
+	/**
+	 * Takes out of the site what an import created (to the trash). Can be run twice.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <file|uid>
+	 * : The file written by `export`, or the uid that `import` printed.
+	 *
+	 * [--dry-run]
+	 * : Say what would be taken out.
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Named arguments.
+	 * @return void
+	 */
+	public function unimport( $args, $assoc_args ) {
+		if ( null === $this->transfer ) {
+			( $this->fail )( 'The transfer of a section is not available here.' );
+			return;
+		}
+
+		$dry  = isset( $assoc_args['dry-run'] );
+		$done = $this->transfer->unimport( (string) ( $args[0] ?? '' ), $dry );
+
+		if ( ! $done['ok'] ) {
+			( $this->fail )( $done['error'] );
+			return;
+		}
+
+		foreach ( $done['posts'] as $id => $title ) {
+			( $this->log )( ( $dry ? 'Would trash ' : 'Trashed ' ) . $id . ' ' . $title );
+		}
+
+		( $this->success )( sprintf( '%s%d post(s) of the import %s %s.', $dry ? '[dry run, nothing changed] ' : '', count( $done['posts'] ), $done['uid'], $dry ? 'to take out' : 'taken out' ) );
 	}
 }

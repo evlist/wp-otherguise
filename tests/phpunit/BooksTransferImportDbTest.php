@@ -41,6 +41,10 @@ class BooksTransferImportDbTest extends Otherguise_Test_Transfer_Case {
 			$objects[] = new WP_Post( $id, 'page' );
 		}
 
+		$objects[] = new WP_Post( 100, 'page' );
+		$objects[] = new WP_Post( 300, 'books_project' );
+		$objects[] = new WP_Post( 301, 'books_printer' );
+
 		otherguise_test_wp_objects( $objects );
 
 		$this->site->addresses = array(
@@ -274,5 +278,68 @@ class BooksTransferImportDbTest extends Otherguise_Test_Transfer_Case {
 		$this->assertNotSame( '', SectionImporter::problem( array( 'format' => 'other' ) ) );
 		$this->assertStringContainsString( 'version 2', SectionImporter::problem( array_merge( $this->document(), array( 'version' => 2 ) ) ) );
 		$this->assertSame( '', SectionImporter::problem( $this->document() ) );
+	}
+
+	/**
+	 * The projects of the section are only reported when they are not exported, and moved with --with-projects.
+	 *
+	 * @return void
+	 */
+	public function test_projects(): void {
+		$this->post( 300, 'The book', '2026-04-01', array( 'type' => 'books_project' ) );
+		$this->post( 301, 'A5 profile', '2026-04-01', array( 'type' => 'books_printer' ) );
+		$this->statements->triple( Ref::post( 300 ), 'books/root', Ref::post( 100 ) );
+		$this->statements->triple( Ref::post( 300 ), 'books/profile', Ref::post( 301 ) );
+
+		$without = $this->import( $this->document() );
+
+		$this->assertSame( array( 'The book' ), $without['missing_projects'] );
+		$this->assertSame( 0, $this->target->find( 'https://testing.example/?p=300' ) );
+
+		$result   = ( new SectionExporter( $this->sections, $this->statements(), $this->site ) )->export( 100, true );
+		$document = json_decode( (string) wp_json_encode( $result['document'] ), true );
+		$with     = $this->import( $document );
+
+		$project = $this->target->find( 'https://testing.example/?p=300' );
+		$profile = $this->target->find( 'https://testing.example/?p=301' );
+
+		$this->assertSame( array(), $with['missing_projects'] );
+		$this->assertSame( 'books_project', $this->target->read( $project )['type'] );
+		$this->assertSame(
+			array( $this->target->find( 'https://testing.example/?p=100' ) ),
+			array_map( static fn( $s ) => (int) $s->object()->id(), $this->statements->objects_of( Ref::post( $project ), 'books/root' ) )
+		);
+		$this->assertSame(
+			array( $profile ),
+			array_map( static fn( $s ) => (int) $s->object()->id(), $this->statements->objects_of( Ref::post( $project ), 'books/profile' ) )
+		);
+	}
+
+	/**
+	 * The undo takes out what the file created, shows it first with a dry run, and can be repeated.
+	 *
+	 * @return void
+	 */
+	public function test_unimport(): void {
+		$document = $this->document();
+		$importer = new SectionImporter( $this->statements(), $this->target );
+
+		$this->import( $document );
+
+		$existing = $this->target->find( 'https://testing.example/?p=2' );
+
+		unset( $this->target->import_uid[ $existing ] );
+
+		$dry = $importer->undo( $document['uid'], true );
+
+		$this->assertCount( 5, $dry['posts'] );
+		$this->assertSame( array(), $this->target->trashed );
+
+		$done = $importer->undo( $document['uid'], false );
+
+		$this->assertCount( 5, $done['posts'] );
+		$this->assertCount( 5, $this->target->trashed );
+		$this->assertNotContains( $existing, $this->target->trashed );
+		$this->assertSame( array(), $importer->undo( $document['uid'], false )['posts'] );
 	}
 }

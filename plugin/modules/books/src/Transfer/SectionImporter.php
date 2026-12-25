@@ -105,7 +105,16 @@ final class SectionImporter {
 			'skipped_relations'   => array(),
 			'failed_relations'    => array(),
 			'absolute'            => array(),
+			'missing_projects'    => array(),
 		);
+
+		if ( empty( $document['with_projects'] ) ) {
+			foreach ( (array) ( $document['references']['projects'] ?? array() ) as $project ) {
+				if ( 0 === $this->site->find( (string) ( $project['guid'] ?? '' ) ) ) {
+					$report['missing_projects'][] = (string) ( $project['title'] ?? $project['guid'] ?? '' );
+				}
+			}
+		}
 
 		$addresses = array_merge( $this->site->addresses(), array() );
 		$files     = $this->files( (array) ( $document['attachments'] ?? array() ), $report );
@@ -155,6 +164,35 @@ final class SectionImporter {
 		$this->relations( (array) ( $document['relations'] ?? array() ), $ids, $files, $dry, $report );
 
 		return $report;
+	}
+
+	/**
+	 * Takes out of the site (to the trash) what an import created.
+	 *
+	 * @param string $uid The uid of the import (the uid of its file).
+	 * @param bool   $dry Take nothing out.
+	 * @return array{ok:bool, uid:string, posts:array<int,string>}
+	 */
+	public function undo( $uid, $dry ) {
+		$posts = array();
+
+		foreach ( $this->site->created_by( $uid ) as $id ) {
+			$post = $this->site->read( (int) $id );
+
+			if ( null === $post || 'trash' === $post['status'] ) {
+				continue;
+			}
+
+			if ( $dry || $this->site->discard( (int) $id ) ) {
+				$posts[ (int) $id ] = (string) $post['title'];
+			}
+		}
+
+		return array(
+			'ok'    => true,
+			'uid'   => (string) $uid,
+			'posts' => $posts,
+		);
 	}
 
 	/**

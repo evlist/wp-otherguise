@@ -72,10 +72,11 @@ final class SectionExporter {
 	/**
 	 * Exports a section.
 	 *
-	 * @param int $root Id of the section.
+	 * @param int  $root          Id of the section.
+	 * @param bool $with_projects Also export the projects that have the section as root and their profiles (as posts, with their `books/root` and `books/profile` relations).
 	 * @return array{document:array<string,mixed>, report:array<string,mixed>}|null Null when the post is not a section.
 	 */
-	public function export( $root ) {
+	public function export( $root, $with_projects = false ) {
 		$root = (int) $root;
 
 		if ( null === $this->site->read( $root ) || ! $this->sections->is_section( $root ) ) {
@@ -90,6 +91,7 @@ final class SectionExporter {
 		);
 
 		$ids       = $this->tree( $root );
+		$ids       = $with_projects ? array_values( array_unique( array_merge( $ids, $this->project_posts( $root ) ) ) ) : $ids;
 		$addresses = $this->site->addresses();
 		$posts     = array();
 		$files     = array();
@@ -114,6 +116,7 @@ final class SectionExporter {
 			'relations'   => $relations,
 			'attachments' => array_values( $files ),
 			'references'  => array( 'projects' => $this->projects( $root ) ),
+			'with_projects' => (bool) $with_projects,
 		);
 
 		$this->notes['meta_left'] = array_values( array_unique( $this->notes['meta_left'] ) );
@@ -368,6 +371,35 @@ final class SectionExporter {
 		}
 
 		return null;
+	}
+
+	/**
+	 * The projects that have the section as their root and their profiles, as posts.
+	 *
+	 * @param int $root The section.
+	 * @return int[]
+	 */
+	private function project_posts( $root ) {
+		$statements = ( $this->statements )();
+		$out        = array();
+
+		foreach ( $statements->subjects_of( Ref::post( $root ), 'books/root' ) as $statement ) {
+			$project = (int) $statement->subject()->id();
+
+			if ( null === $this->site->read( $project ) ) {
+				continue;
+			}
+
+			$out[] = $project;
+
+			foreach ( $statements->objects_of( Ref::post( $project ), 'books/profile' ) as $link ) {
+				if ( null !== $this->site->read( (int) $link->object()->id() ) ) {
+					$out[] = (int) $link->object()->id();
+				}
+			}
+		}
+
+		return $out;
 	}
 
 	/**

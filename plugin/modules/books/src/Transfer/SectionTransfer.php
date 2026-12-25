@@ -75,9 +75,10 @@ final class SectionTransfer {
 	 * @param string $reference An id or a slug.
 	 * @param string $path      The file to write.
 	 * @param bool   $force     Replace a file that exists.
+	 * @param bool   $with_projects Also export the projects of the section and their profiles.
 	 * @return array<string, mixed>
 	 */
-	public function export( $reference, $path, $force = false ) {
+	public function export( $reference, $path, $force = false, $with_projects = false ) {
 		$id = $this->site->resolve( (string) $reference );
 
 		if ( $id <= 0 ) {
@@ -92,7 +93,7 @@ final class SectionTransfer {
 			return $this->refusal( $path . ' exists: add --force to replace it.' );
 		}
 
-		$result = ( new SectionExporter( $this->sections, $this->statements, $this->site ) )->export( $id );
+		$result = ( new SectionExporter( $this->sections, $this->statements, $this->site ) )->export( $id, (bool) $with_projects );
 
 		if ( null === $result ) {
 			return $this->refusal( 'The post ' . $id . ' is not a section.' );
@@ -112,6 +113,35 @@ final class SectionTransfer {
 			),
 			$result['report']
 		);
+	}
+
+	/**
+	 * Takes out of the site what an import created: the posts that carry its uid go to the trash (a post that the import only updated is not touched: its
+	 * previous content is a revision). The relations are left (the trash can be emptied back).
+	 *
+	 * @param string $what A file written by `export`, or the uid of an import.
+	 * @param bool   $dry  Take nothing out.
+	 * @return array<string, mixed>
+	 */
+	public function unimport( $what, $dry = false ) {
+		$uid = (string) $what;
+
+		if ( is_file( $uid ) ) {
+			$document = json_decode( (string) file_get_contents( $uid ), true );
+			$problem  = SectionImporter::problem( $document );
+
+			if ( '' !== $problem ) {
+				return $this->refusal( $problem );
+			}
+
+			$uid = (string) $document['uid'];
+		}
+
+		if ( 1 !== preg_match( '/^[0-9a-f]{16}$/', $uid ) ) {
+			return $this->refusal( 'A file written by export, or the uid of an import (16 hexadecimal characters), is needed.' );
+		}
+
+		return ( new SectionImporter( $this->statements, $this->site ) )->undo( $uid, (bool) $dry );
 	}
 
 	/**
