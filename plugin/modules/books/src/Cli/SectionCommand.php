@@ -453,6 +453,12 @@ final class SectionCommand {
 	 * [--dry-run]
 	 * : Say what would be done, write nothing. The exit code is not zero when the real import would be refused.
 	 *
+	 * [--keep-extra]
+	 * : Do not remove the relations (media, structure) that this site has for the posts of the file and the file has not. By default they are removed and written to a journal.
+	 *
+	 * [--journal=<file>]
+	 * : Where to write what is removed (default: next to the file). `restore-relations` puts it back.
+	 *
 	 * [--allow-missing-media]
 	 * : Go on although a media file of the file is nowhere on this site (the import is refused otherwise: the PDF would not be the same).
 	 *
@@ -461,7 +467,7 @@ final class SectionCommand {
 	 * @return void
 	 */
 	public function import( $args, $assoc_args ) {
-		$this->walk( (string) ( $args[0] ?? '' ), isset( $assoc_args['dry-run'] ), (string) ( $assoc_args['status'] ?? '' ), isset( $assoc_args['allow-missing-media'] ) );
+		$this->walk( (string) ( $args[0] ?? '' ), isset( $assoc_args['dry-run'] ), (string) ( $assoc_args['status'] ?? '' ), isset( $assoc_args['allow-missing-media'] ), isset( $assoc_args['keep-extra'] ), (string) ( $assoc_args['journal'] ?? '' ) );
 	}
 
 	/**
@@ -471,15 +477,26 @@ final class SectionCommand {
 	 * @param bool   $dry    Write nothing.
 	 * @param string $status Status of the new posts.
 	 * @param bool   $allow  Go on although a media file is missing.
+	 * @param bool   $keep   Keep the extra relations.
+	 * @param string $journal The journal file.
 	 * @return void
 	 */
-	private function walk( $file, $dry, $status, $allow = false ) {
+	private function walk( $file, $dry, $status, $allow = false, $keep = false, $journal = '' ) {
 		if ( null === $this->transfer ) {
 			( $this->fail )( 'The transfer of a section is not available here.' );
 			return;
 		}
 
-		$done = $this->transfer->import( $file, $dry, $status, array( 'allow_missing_media' => $allow ) );
+		$done = $this->transfer->import(
+			$file,
+			$dry,
+			$status,
+			array(
+				'allow_missing_media' => $allow,
+				'keep_extra'          => $keep,
+				'journal'             => $journal,
+			)
+		);
 
 		if ( isset( $done['uid'] ) ) {
 			( $this->log )( 'Uid: ' . $done['uid'] );
@@ -502,6 +519,18 @@ final class SectionCommand {
 			if ( array() !== ( $done[ $key ] ?? array() ) ) {
 				( $this->log )( $label . ': ' . implode( '; ', array_map( 'strval', $done[ $key ] ) ) );
 			}
+		}
+
+		foreach ( (array) ( $done['removed'] ?? array() ) as $record ) {
+			( $this->log )( ( $dry ? 'Would remove: ' : 'Removed: ' ) . $record['label'] );
+		}
+
+		if ( isset( $done['journal'] ) ) {
+			( $this->log )( 'Journal of the removals (wp otherguise books section restore-relations): ' . $done['journal'] );
+		}
+
+		if ( isset( $done['journal_error'] ) ) {
+			( $this->log )( $done['journal_error'] );
 		}
 
 		if ( ! $done['ok'] ) {
@@ -555,5 +584,43 @@ final class SectionCommand {
 		}
 
 		( $this->success )( sprintf( '%s%d post(s) of the import %s %s.', $dry ? '[dry run, nothing changed] ' : '', count( $done['posts'] ), $done['uid'], $dry ? 'to take out' : 'taken out' ) );
+	}
+
+	/**
+	 * Puts back the relations that a journal of an import says were removed. Can be run twice.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <journal>
+	 * : The journal that `import` wrote.
+	 *
+	 * [--dry-run]
+	 * : Say what would be put back.
+	 *
+	 * @subcommand restore-relations
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Named arguments.
+	 * @return void
+	 */
+	public function restore_relations( $args, $assoc_args ) {
+		if ( null === $this->transfer ) {
+			( $this->fail )( 'The transfer of a section is not available here.' );
+			return;
+		}
+
+		$dry  = isset( $assoc_args['dry-run'] );
+		$done = $this->transfer->restore_relations( (string) ( $args[0] ?? '' ), $dry );
+
+		if ( ! $done['ok'] ) {
+			( $this->fail )( $done['error'] );
+			return;
+		}
+
+		foreach ( $done['skipped'] as $label ) {
+			( $this->log )( 'Left out (an end is missing here): ' . $label );
+		}
+
+		( $this->success )( sprintf( '%s%d relation(s) %s.', $dry ? '[dry run, nothing written] ' : '', $done['restored'], $dry ? 'to put back' : 'put back' ) );
 	}
 }

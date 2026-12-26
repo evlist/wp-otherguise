@@ -10,6 +10,7 @@
 
 use Otherguise\Books\Transfer\SectionExporter;
 use Otherguise\Books\Transfer\SectionImporter;
+use Otherguise\Triples\Entity\EntityRef;
 use Otherguise\Triples\Entity\Ref;
 
 require_once __DIR__ . '/support/class-otherguise-test-transfer-case.php';
@@ -42,6 +43,14 @@ class BooksTransferImportDbTest extends Otherguise_Test_Transfer_Case {
 		}
 
 		$objects[] = new WP_Post( 100, 'page' );
+		$objects[] = new WP_Post( 101, 'page' );
+		foreach ( array( 1, 2, 3, 4 ) as $unit ) {
+			$objects[] = new WP_Post( $unit, 'post' );
+		}
+		foreach ( array( 7, 8, 77, 78 ) as $attachment ) {
+			$objects[] = new WP_Post( $attachment, 'attachment' );
+		}
+
 		$objects[] = new WP_Post( 300, 'books_project' );
 		$objects[] = new WP_Post( 301, 'books_printer' );
 
@@ -461,5 +470,150 @@ class BooksTransferImportDbTest extends Otherguise_Test_Transfer_Case {
 		);
 
 		$this->assertSame( 90, $this->target->find_attachment( 'https://testing.example/wp-content/uploads/a.jpg', 'a.jpg' ) );
+	}
+
+	/**
+	 * Gives the posts 1 and 3 media with modes and ranks, on both sites' attachments (7 and 8 on the source, 77 and 78 on the target).
+	 *
+	 * @return void
+	 */
+	private function media_scene() {
+		foreach ( array(
+			7 => 'a.jpg',
+			8 => 'b.jpg',
+		) as $id => $file ) {
+			$this->attachment( $id, $file );
+			$this->target->attachments[ $id + 70 ] = array(
+				'guid'  => 'https://prod.example/wp-content/uploads/' . $file,
+				'file'  => $file,
+				'mime'  => 'image/jpeg',
+				'title' => '',
+			);
+		}
+
+		$link = $this->statements->triple( Ref::post( 1 ), 'media/illustrated-by', Ref::attachment( 7 ) );
+
+		$this->statements->triple( $link, 'modes/mode', new EntityRef( 'mode', 'print' ) );
+		$this->statements->replace( $link, 'triples/position', 2 );
+		$this->statements->triple( Ref::post( 3 ), 'media/illustrated-by', Ref::attachment( 8 ) );
+	}
+
+	/**
+	 * The media associations travel with their modes and ranks.
+	 *
+	 * @return void
+	 */
+	public function test_media_links_with_their_modes_and_ranks(): void {
+		$this->media_scene();
+
+		$report = $this->import( $this->document() );
+		$post   = $this->target->find( 'https://testing.example/?p=1' );
+		$links  = $this->statements->objects_of( Ref::post( $post ), 'media/illustrated-by' );
+
+		$this->assertTrue( $report['ok'] );
+		$this->assertCount( 1, $links );
+		$this->assertSame( '77', (string) $links[0]->object()->id() );
+		$this->assertCount( 1, $this->statements->objects_of( $links[0], 'modes/mode' ) );
+		$this->assertSame( 'print', $this->statements->objects_of( $links[0], 'modes/mode' )[0]->object()->id() );
+		$this->assertSame( '2', $this->statements->objects_of( $links[0], 'triples/position' )[0]->object()->key() );
+	}
+
+	/**
+	 * What the site has and the file has not goes, with a journal, and a dry run only says so; the journal puts it back.
+	 *
+	 * @return void
+	 */
+	public function test_extra_relations_are_removed_and_can_be_restored(): void {
+		$this->media_scene();
+
+		$document = $this->document();
+
+		$this->import( $document );
+
+		$post  = $this->target->find( 'https://testing.example/?p=1' );
+		$third = $this->target->find( 'https://testing.example/?p=3' );
+		$extra = $this->statements->triple( Ref::post( $post ), 'media/illustrated-by', Ref::attachment( 78 ) );
+
+		$this->statements->triple( $extra, 'modes/mode', new EntityRef( 'mode', 'web' ) );
+		$this->statements->triple( $this->statements->objects_of( Ref::post( $post ), 'media/illustrated-by' )[0], 'modes/mode', new EntityRef( 'mode', 'web' ) );
+
+		$dry = $this->import( $document, true );
+
+		$this->assertCount( 2, $dry['removed'] );
+		$this->assertCount( 2, $this->statements->objects_of( Ref::post( $post ), 'media/illustrated-by' ), 'A dry run removes nothing.' );
+
+		$report = $this->import( $document );
+
+		$this->assertCount( 2, $report['removed'] );
+		$this->assertCount( 1, $this->statements->objects_of( Ref::post( $post ), 'media/illustrated-by' ) );
+
+		$link  = $this->statements->objects_of( Ref::post( $post ), 'media/illustrated-by' )[0];
+		$modes = array_map( static fn( $s ) => $s->object()->id(), $this->statements->objects_of( $link, 'modes/mode' ) );
+
+		$this->assertSame( array( 'print' ), $modes, 'A mode that the file does not give is removed too.' );
+		$this->assertCount( 1, $this->statements->objects_of( Ref::post( $third ), 'media/illustrated-by' ) );
+
+		$journal = array(
+			'removed' => $report['removed'],
+		);
+		$restore = ( new \Otherguise\Books\Transfer\RelationSync( $this->statements(), $this->target ) )->restore( $journal, false );
+
+		$this->assertSame( 2, $restore['restored'] );
+		$this->assertCount( 2, $this->statements->objects_of( Ref::post( $post ), 'media/illustrated-by' ) );
+
+		$modes = array();
+
+		foreach ( $this->statements->objects_of( Ref::post( $post ), 'media/illustrated-by' ) as $found ) {
+			foreach ( $this->statements->objects_of( $found, 'modes/mode' ) as $mode ) {
+				$modes[] = (string) $found->object()->id() . ':' . $mode->object()->id();
+			}
+		}
+
+		sort( $modes );
+
+		$this->assertSame( array( '77:print', '77:web', '78:web' ), $modes );
+	}
+
+	/**
+	 * With --keep-extra nothing is removed.
+	 *
+	 * @return void
+	 */
+	public function test_keep_extra(): void {
+		$this->media_scene();
+
+		$document = $this->document();
+
+		$this->import( $document );
+		$this->statements->triple( Ref::post( $this->target->find( 'https://testing.example/?p=1' ) ), 'media/illustrated-by', Ref::attachment( 78 ) );
+
+		$report = ( new SectionImporter( $this->statements(), $this->target ) )->run( $document, false, '', array( 'keep_extra' => true ) );
+
+		$this->assertSame( array(), $report['removed'] );
+		$this->assertCount( 2, $this->statements->objects_of( Ref::post( $this->target->find( 'https://testing.example/?p=1' ) ), 'media/illustrated-by' ) );
+	}
+
+	/**
+	 * A predicate outside the scope of the file is never touched, and a file without scope removes nothing.
+	 *
+	 * @return void
+	 */
+	public function test_the_scope_limits_the_removal(): void {
+		$this->media_scene();
+
+		$document = $this->document();
+
+		$this->import( $document );
+
+		$post = $this->target->find( 'https://testing.example/?p=1' );
+
+		$this->statements->triple( Ref::post( $post ), 'index/mentions', Ref::post( $this->target->find( 'https://testing.example/?p=2' ) ) );
+
+		$this->assertSame( array(), $this->import( $document )['removed'] );
+
+		unset( $document['scope'] );
+		$this->statements->triple( Ref::post( $post ), 'media/illustrated-by', Ref::attachment( 78 ) );
+
+		$this->assertSame( array(), $this->import( $document )['removed'] );
 	}
 }

@@ -278,4 +278,39 @@ class BooksTransferCommandDbTest extends Otherguise_Test_Transfer_Case {
 
 		$this->assertStringContainsString( 'error: A file written by export', $this->out[0] );
 	}
+
+	/**
+	 * An import that removes relations writes a journal, and `restore-relations` puts them back.
+	 *
+	 * @return void
+	 */
+	public function test_journal_and_restore_relations(): void {
+		$this->command()->export( array( '100' ), array( 'to' => $this->file ) );
+
+		$command = $this->target_command();
+
+		$command->import( array( $this->file ), array() );
+
+		$root = $this->target->find( 'https://testing.example/?p=100' );
+		$out  = $this->statements->objects_of( \Otherguise\Triples\Entity\Ref::post( $root ), 'books/contains' )[0];
+
+		$this->statements->delete( $out );
+		$this->statements->triple( \Otherguise\Triples\Entity\Ref::post( $root ), 'books/related', \Otherguise\Triples\Entity\Ref::post( 2001 ) );
+
+		$journal   = $this->file . '.journal.json';
+		$this->out = array();
+
+		$command->import( array( $this->file ), array( 'journal' => $journal ) );
+
+		$this->assertFileExists( $journal );
+		$this->assertStringContainsString( 'Removed: ', implode( "\n", $this->out ) );
+
+		$this->out = array();
+
+		$command->restore_relations( array( $journal ), array() );
+
+		$this->assertStringContainsString( 'success: 1 relation(s) put back.', implode( "\n", $this->out ) );
+
+		unlink( $journal );
+	}
 }

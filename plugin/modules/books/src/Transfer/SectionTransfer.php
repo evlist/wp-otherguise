@@ -19,6 +19,8 @@ defined( 'ABSPATH' ) || exit;
  * importer. Each answer is an array with `ok` and, when it is not, an `error`; the commands print it.
  */
 final class SectionTransfer {
+	public const JOURNAL = 'otherguise-books-import-journal';
+
 	/**
 	 * The sections.
 	 *
@@ -160,7 +162,7 @@ final class SectionTransfer {
 	 * @param string               $path   The file.
 	 * @param bool                 $dry    Write nothing.
 	 * @param string               $status Status of the posts that are created ('' for the status of the file).
-	 * @param array<string, mixed> $options `allow_missing_media`.
+	 * @param array<string, mixed> $options `allow_missing_media`, `keep_extra`, `journal` (file).
 	 * @return array<string, mixed>
 	 */
 	public function import( $path, $dry = false, $status = '', array $options = array() ) {
@@ -177,7 +179,7 @@ final class SectionTransfer {
 	 * @param string               $path   The file.
 	 * @param bool                 $dry    Write nothing.
 	 * @param string               $status Status of the posts that are created.
-	 * @param array<string, mixed> $options `allow_missing_media`.
+	 * @param array<string, mixed> $options `allow_missing_media`, `keep_extra`, `journal` (file).
 	 * @return array<string, mixed>
 	 */
 	private function read_file( $path, $dry, $status, array $options ) {
@@ -192,7 +194,49 @@ final class SectionTransfer {
 			return $this->refusal( $problem );
 		}
 
-		return ( new SectionImporter( $this->statements, $this->site ) )->run( $document, $dry, $status, $options );
+		$report = ( new SectionImporter( $this->statements, $this->site ) )->run( $document, $dry, $status, $options );
+
+		if ( $report['ok'] && ! $dry && array() !== $report['removed'] ) {
+			$journal = '' !== (string) ( $options['journal'] ?? '' ) ? (string) $options['journal'] : $path . '.journal-' . gmdate( 'Ymd\THis' ) . '.json';
+			$json    = wp_json_encode(
+				array(
+					'format'  => self::JOURNAL,
+					'version' => 1,
+					'uid'     => (string) $document['uid'],
+					'removed' => $report['removed'],
+				),
+				JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
+			);
+
+			if ( ! is_string( $json ) || false === file_put_contents( $journal, $json . "\n" ) ) {
+				$report['journal_error'] = 'The journal ' . $journal . ' cannot be written: the relations are removed and cannot be put back from it.';
+			} else {
+				$report['journal'] = $journal;
+			}
+		}
+
+		return $report;
+	}
+
+	/**
+	 * Puts back the relations that a journal says an import removed.
+	 *
+	 * @param string $path The journal.
+	 * @param bool   $dry  Write nothing.
+	 * @return array<string, mixed>
+	 */
+	public function restore_relations( $path, $dry = false ) {
+		if ( '' === (string) $path || ! is_file( $path ) || ! is_readable( $path ) ) {
+			return $this->refusal( 'The journal "' . $path . '" cannot be read.' );
+		}
+
+		$journal = json_decode( (string) file_get_contents( $path ), true );
+
+		if ( ! is_array( $journal ) || self::JOURNAL !== ( $journal['format'] ?? '' ) || 1 !== ( $journal['version'] ?? 0 ) ) {
+			return $this->refusal( 'This is not a journal of an import (format "' . self::JOURNAL . '").' );
+		}
+
+		return array_merge( array( 'ok' => true ), ( new RelationSync( $this->statements, $this->site ) )->restore( $journal, (bool) $dry ) );
 	}
 
 	/**

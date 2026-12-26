@@ -10,9 +10,6 @@
 
 namespace Otherguise\Books\Transfer;
 
-use Otherguise\Triples\Entity\Literal;
-use Otherguise\Triples\Entity\Ref;
-
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -86,7 +83,7 @@ final class SectionImporter {
 	 * @param array<string, mixed> $document The decoded file.
 	 * @param bool                 $dry      Write nothing.
 	 * @param string               $status   Status of the posts that are created ('' for the status of the file).
-	 * @param array<string, mixed> $options  `allow_missing_media`: go on although a file of the file is nowhere on this site.
+	 * @param array<string, mixed> $options  `allow_missing_media`: go on although a file of the file is nowhere on this site; `keep_extra`: do not remove the relations that the file does not have.
 	 * @return array<string, mixed> The report. `ok` is false (and `error` says why) when the import is refused: nothing was written then.
 	 */
 	public function run( array $document, $dry, $status = '', array $options = array() ) {
@@ -110,6 +107,7 @@ final class SectionImporter {
 			'registered'          => array(),
 			'conflicts'           => array(),
 			'renamed'             => array(),
+			'removed'             => array(),
 		);
 
 		if ( empty( $document['with_projects'] ) ) {
@@ -176,7 +174,7 @@ final class SectionImporter {
 			$ids[ $guid ] = $written;
 		}
 
-		$this->relations( (array) ( $document['relations'] ?? array() ), $ids, $files, $dry, $report );
+		( new RelationSync( $this->statements, $this->site ) )->apply( $document, $ids, $files, $dry, ! empty( $options['keep_extra'] ), $report );
 
 		return $report;
 	}
@@ -473,98 +471,5 @@ final class SectionImporter {
 		ksort( $have );
 
 		return $meta === $fields['meta'] && $have === $wanted;
-	}
-
-	/**
-	 * Writes the relations (a dry run only checks that both ends are found).
-	 *
-	 * @param array<int, array<string, mixed>>                       $relations The relations of the file.
-	 * @param array<string, int>                                     $ids       The posts of the file (guid => id).
-	 * @param array{by_id:array<int,int>, by_guid:array<string,int>} $files     The attachments.
-	 * @param bool                                                   $dry       Nothing is written.
-	 * @param array<string, mixed>                                   $report    The report.
-	 * @return void
-	 */
-	private function relations( array $relations, array $ids, array $files, $dry, array &$report ) {
-		$statements = ( $this->statements )();
-
-		foreach ( $relations as $relation ) {
-			$label   = (string) ( $relation['subject'] ?? '' ) . ' ' . (string) ( $relation['predicate'] ?? '' );
-			$subject = (int) ( $ids[ (string) ( $relation['subject'] ?? '' ) ] ?? 0 );
-			$object  = $this->node( (array) ( $relation['object'] ?? array() ), $ids, $files, $dry );
-
-			if ( 0 === $subject || null === $object ) {
-				$report['skipped_relations'][] = $label;
-
-				continue;
-			}
-
-			++$report['relations'];
-
-			if ( $dry ) {
-				continue;
-			}
-
-			try {
-				$statement = $statements->triple( Ref::post( $subject ), (string) $relation['predicate'], $object );
-
-				foreach ( (array) ( $relation['qualifiers'] ?? array() ) as $qualifier ) {
-					$value = $this->node( (array) ( $qualifier['object'] ?? array() ), $ids, $files, $dry );
-
-					if ( null === $value ) {
-						continue;
-					}
-
-					if ( 'triples/position' === (string) $qualifier['predicate'] ) {
-						$statements->replace( $statement, 'triples/position', $value );
-					} else {
-						$statements->triple( $statement, (string) $qualifier['predicate'], $value );
-					}
-				}
-			} catch ( \Throwable $failure ) {
-				$report['failed_relations'][] = $label . ': ' . $failure->getMessage();
-			}
-		}
-	}
-
-	/**
-	 * The object of a relation on this site, or null when this site has not got what it names.
-	 *
-	 * @param array<string, mixed>                                   $node  The object, as the file describes it.
-	 * @param array<string, int>                                     $ids   The posts of the file (guid => id).
-	 * @param array{by_id:array<int,int>, by_guid:array<string,int>} $files The attachments.
-	 * @param bool                                                   $dry   Nothing is made.
-	 * @return mixed
-	 */
-	private function node( array $node, array $ids, array $files, $dry ) {
-		$type = (string) ( $node['type'] ?? '' );
-
-		if ( 'literal' === $type ) {
-			try {
-				return new Literal( (string) $node['datatype'], (string) $node['value'] );
-			} catch ( \Throwable $failure ) {
-				return null;
-			}
-		}
-
-		if ( 'post' === $type ) {
-			$id = (int) ( $ids[ (string) ( $node['guid'] ?? '' ) ] ?? $this->site->find( (string) ( $node['guid'] ?? '' ) ) );
-
-			return 0 === $id ? null : Ref::post( $id );
-		}
-
-		if ( 'attachment' === $type ) {
-			$id = (int) ( $files['by_guid'][ (string) ( $node['guid'] ?? '' ) ] ?? 0 );
-
-			return $id > 0 ? Ref::attachment( $id ) : null;
-		}
-
-		if ( 'term' === $type ) {
-			$id = $this->site->term( (string) ( $node['taxonomy'] ?? '' ), (string) ( $node['slug'] ?? '' ), ! $dry );
-
-			return $id > 0 || $dry ? Ref::term( max( 1, $id ) ) : null;
-		}
-
-		return null;
 	}
 }

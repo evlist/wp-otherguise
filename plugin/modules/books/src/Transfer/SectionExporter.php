@@ -50,6 +50,13 @@ final class SectionExporter {
 	private $site;
 
 	/**
+	 * Describes the objects of the relations.
+	 *
+	 * @var NodeDescriber
+	 */
+	private $nodes;
+
+	/**
 	 * What the export found and left out, for the report.
 	 *
 	 * @var array<string, mixed>
@@ -67,6 +74,7 @@ final class SectionExporter {
 		$this->sections   = $sections;
 		$this->statements = $statements;
 		$this->site       = $site;
+		$this->nodes      = new NodeDescriber( $site );
 	}
 
 	/**
@@ -117,6 +125,10 @@ final class SectionExporter {
 			'attachments' => array_values( $files ),
 			'references'  => array( 'projects' => $this->projects( $root ) ),
 			'with_projects' => (bool) $with_projects,
+			'scope'         => array(
+				'predicates' => self::prefixes(),
+				'qualifiers' => array( 'modes/mode', 'triples/position' ),
+			),
 		);
 
 		$this->notes['meta_left'] = array_values( array_unique( $this->notes['meta_left'] ) );
@@ -185,7 +197,7 @@ final class SectionExporter {
 		}
 
 		foreach ( $wanted as $id ) {
-			if ( ! $this->attachment( (int) $id, $files ) ) {
+			if ( ! $this->nodes->attachment( (int) $id, $files ) ) {
 				$this->notes['unknown'][] = array(
 					'post' => (string) $post['guid'],
 					'id'   => (int) $id,
@@ -225,29 +237,6 @@ final class SectionExporter {
 	}
 
 	/**
-	 * Notes an attachment (a reference, never a copy of the file).
-	 *
-	 * @param int                              $id    Attachment.
-	 * @param array<int, array<string, mixed>> $files The attachments found so far.
-	 * @return bool False when it is not an attachment.
-	 */
-	private function attachment( $id, array &$files ) {
-		if ( isset( $files[ $id ] ) ) {
-			return true;
-		}
-
-		$info = $this->site->attachment( $id );
-
-		if ( null === $info ) {
-			return false;
-		}
-
-		$files[ $id ] = array_merge( array( 'source_id' => $id ), $info );
-
-		return true;
-	}
-
-	/**
 	 * The relations whose subject is one of the posts and whose predicate is allowed, with their qualifiers.
 	 *
 	 * @param int[]                            $ids   The posts.
@@ -269,7 +258,7 @@ final class SectionExporter {
 			$about = $statements->qualifications_of( $list );
 
 			foreach ( $list as $statement ) {
-				$object = $this->node( $statement->object(), $files );
+				$object = $this->nodes->describe( $statement->object(), $files );
 
 				if ( null === $object ) {
 					$this->notes['skipped'][] = (string) $post['guid'] . ' ' . $statement->predicate() . ' ' . $statement->object()->key();
@@ -281,7 +270,7 @@ final class SectionExporter {
 
 				foreach ( $about[ $statement->id() ] ?? array() as $predicate => $found ) {
 					foreach ( $found as $qualifier ) {
-						$value = $this->node( $qualifier->object(), $files );
+						$value = $this->nodes->describe( $qualifier->object(), $files );
 
 						if ( null !== $value ) {
 							$qualifiers[] = array(
@@ -305,72 +294,30 @@ final class SectionExporter {
 	}
 
 	/**
+	 * The prefixes of the predicates that are exported (and that an import brings in line: what the target has with these prefixes and the file has not is removed).
+	 *
+	 * @return string[]
+	 */
+	public static function prefixes() {
+		$prefixes = apply_filters( 'books_transfer_predicates', array( 'books/', 'triples/', 'media/' ) );
+
+		return is_array( $prefixes ) ? array_values( array_filter( array_map( 'strval', $prefixes ) ) ) : array();
+	}
+
+	/**
 	 * Whether a predicate is exported.
 	 *
 	 * @param string $predicate Predicate.
 	 * @return bool
 	 */
 	private function allowed( $predicate ) {
-		$prefixes = apply_filters( 'books_transfer_predicates', array( 'books/', 'triples/' ) );
-
-		foreach ( is_array( $prefixes ) ? $prefixes : array() as $prefix ) {
+		foreach ( self::prefixes() as $prefix ) {
 			if ( 0 === strpos( $predicate, (string) $prefix ) ) {
 				return true;
 			}
 		}
 
 		return false;
-	}
-
-	/**
-	 * The description of the object of a statement, or null when it cannot be named without an id of this site.
-	 *
-	 * @param mixed                            $node  The object (an entity or a literal).
-	 * @param array<int, array<string, mixed>> $files The attachments found so far.
-	 * @return array<string, string>|null
-	 */
-	private function node( $node, array &$files ) {
-		if ( $node instanceof Literal ) {
-			return array(
-				'type'     => 'literal',
-				'datatype' => $node->type(),
-				'value'    => $node->key(),
-			);
-		}
-
-		if ( ! $node instanceof EntityRef ) {
-			return null;
-		}
-
-		$id = (int) $node->id();
-
-		if ( 'post' === $node->type() ) {
-			$post = $this->site->read( $id );
-
-			return null === $post ? null : array(
-				'type' => 'post',
-				'guid' => (string) $post['guid'],
-			);
-		}
-
-		if ( 'attachment' === $node->type() && $this->attachment( $id, $files ) ) {
-			return array(
-				'type' => 'attachment',
-				'guid' => (string) $files[ $id ]['guid'],
-			);
-		}
-
-		if ( 'term' === $node->type() ) {
-			$term = $this->site->term_info( $id );
-
-			return null === $term ? null : array(
-				'type'     => 'term',
-				'taxonomy' => $term['taxonomy'],
-				'slug'     => $term['slug'],
-			);
-		}
-
-		return null;
 	}
 
 	/**

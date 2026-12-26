@@ -248,6 +248,7 @@ final class WordPressTransferSite implements TransferSite {
 	 */
 	public function register_attachment( $file, array $fields ) {
 		$id = (int) apply_filters( 'books_transfer_register_attachment', 0, (string) $file );
+		$id = $id > 0 ? $id : (int) apply_filters( 'wp_media_helper_register_file', 0, (string) $file );
 
 		if ( $id <= 0 || 'attachment' !== get_post_type( $id ) ) {
 			return 0;

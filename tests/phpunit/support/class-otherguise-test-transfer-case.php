@@ -66,6 +66,17 @@ abstract class Otherguise_Test_Transfer_Case extends Otherguise_Test_Database_Ca
 			array(
 				static function ( $registry ) use ( $books ) {
 					$books->register_predicates( $registry );
+					$registry->register(
+						\Otherguise\Triples\Predicate\PredicateDefinition::from_array(
+							array(
+								'slug'          => 'media/illustrated-by',
+								'label'         => 'Illustrated by',
+								'subject_types' => array( 'post' ),
+								'object_types'  => array( 'attachment' ),
+								'qualified_by'  => array( 'modes/mode' ),
+							)
+						)
+					);
 					foreach ( array( 'books/related', 'index/mentions' ) as $slug ) {
 						$registry->register(
 							\Otherguise\Triples\Predicate\PredicateDefinition::from_array(

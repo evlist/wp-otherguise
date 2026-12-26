@@ -22,19 +22,20 @@ After rollout 010 (tag `rollout-11`, otherguise `bd3e713`) the section of testin
 
 ## Slices
 
-### 237a — posts and media matched with certainty, no import on a doubt (coded on the Otherguise side, automated tests only; 237a2, the Media Helper part, not yet)
+### 237a — posts and media matched with certainty, no import on a doubt (coded, automated tests only)
 
 - **Posts**: the file carries `guid`, `slug` and `source_id` (already there) and the importer matches by guid, **checks** with slug and id. Rules: guid found → the post; guid not found → look at the slug of the same type and parent: **found with another guid → stop** (a different object has taken the name); nothing → create. When the guid finds a post whose slug differs, report it (a rename) and continue. A contradiction **stops the whole import before any write** (exit code non-zero), listed by `check` and `--dry-run`.
 - **Media**: matched by the **path relative to uploads first** (`_wp_attached_file`), then by guid. A file that exists under the uploads directory but not in the library is **registered** (237a2, below) and its title, caption, alternative text, date and useful meta are applied from the file. A file that exists nowhere: `check` / `--dry-run` list it and **the real import refuses to start** (the attachments are references, a missing one cannot give the same PDF). `--allow-missing-media` is the explicit way to go on anyway (the report says so).
 - The export carries for each attachment: `file`, `title`, `caption`, `alt`, `date`, `mime` and the allow-listed attachment meta.
-- **237a2 — Media Helper**: a public function / command to register an existing file in the library (`AttachmentRegistrar::register` is what the scanner uses; to be read in the repository `evlist/wp-media-helper`, which has to be attached to the session). The transfer calls it through a filter (`books_transfer_register_attachment`), so Otherguise does not depend on Media Helper.
+- **237a2 — Media Helper** (coded, branch `claude/237a2-register-file-filter` of `evlist/wp-media-helper`, slice 053 there, **not merged, never tried on a real site**): the filter `wp_media_helper_register_file` (`apply_filters( 'wp_media_helper_register_file', 0, '<path relative to uploads>' )`) gives the attachment of a file or registers it through `AttachmentRegistrar::register` for the active source that owns it (no file is copied); 0 when the file is missing, escapes the uploads or belongs to no active source. The transfer asks `books_transfer_register_attachment` first, then this filter, so Otherguise does not depend on Media Helper. No command was added.
 - The meta allow-list is revised from the `meta_left` of the export of the real section (Eric runs `export` on testing and sends the list).
 
-### 237b — the associations of media, with their modes and ranks, and their removal
+### 237b — the associations of media, with their modes and ranks, and their removal (coded, automated tests only)
 
 - The predicate filter also carries `media/`; `node()` knows the entity type `mode` (stored as `{type: "mode", slug}`); the qualifiers `modes/mode` and `triples/position` are kept.
 - **Removal (by default)**: for each exported post, the associations `post → attachment` (and the other exported predicates) that exist on the target and **not in the file** are removed, **restricted to the predicates the file carries** (a predicate the file does not know is never touched). `--dry-run` lists them; the removed statements are written to a **journal file** (`--journal=<file>`, JSON, by default next to the import file) from which `wp otherguise books section restore-relations <journal>` puts them back. `--keep-extra` turns the removal off.
-- A relation to a post or media that cannot be matched is reported (it makes the import refuse, as in 237a, for media).
+- A relation to a post or media that cannot be matched is reported (a missing media file makes the import refuse, as in 237a).
+- As coded: the file carries `scope` (`predicates`: the prefixes exported, `books/`, `triples/`, `media/`, filter `books_transfer_predicates`; `qualifiers`: `modes/mode`, `triples/position`); a file without `scope` removes nothing. Removal looks only at the posts of the file, only at the predicates in scope (an `index/*` relation is never touched), and removes the qualifiers (modes, ranks) of a kept relation that the file does not give. The journal (`<file>.journal-<date>.json`, or `--journal=<file>`) holds guids, not ids; `restore-relations <journal> [--dry-run]` puts it back (idempotent). A relation whose end does not exist on the target when restoring is left out and listed.
 
 ### 237c — the whole index of the section
 
