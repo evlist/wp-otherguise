@@ -12,6 +12,8 @@ use Otherguise\Books\Transfer\LookupCache;
 use PHPUnit\Framework\TestCase;
 
 /**
+ * Tests of the lookup table.
+ *
  * @covers \Otherguise\Books\Transfer\LookupCache
  */
 class BooksLookupCacheTest extends TestCase {
