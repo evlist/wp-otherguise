@@ -76,7 +76,7 @@ final class PdfCommand {
 	public function __construct( $jobs, $resolve, $copy = null, $log = null, $success = null, $fail = null ) {
 		$this->jobs    = $jobs;
 		$this->resolve = $resolve;
-		$this->copy    = $copy ?? static fn( $from, $to ) => is_dir( dirname( $to ) ) && is_writable( dirname( $to ) ) && copy( $from, $to );
+		$this->copy    = $copy ?? static fn( $from, $to ) => is_dir( dirname( $to ) ) && wp_is_writable( dirname( $to ) ) && copy( $from, $to );
 		$this->log     = $log ?? array( 'WP_CLI', 'log' );
 		$this->success = $success ?? array( 'WP_CLI', 'success' );
 		$this->fail    = $fail ?? array( 'WP_CLI', 'error' );

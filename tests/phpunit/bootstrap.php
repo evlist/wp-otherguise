@@ -1585,3 +1585,13 @@ function get_the_title( $id = 0 ) {
 
     return null === $post ? '' : (string) $post->post_title;
 }
+
+/**
+ * Stub of wp_is_writable().
+ *
+ * @param string $path Path.
+ * @return bool
+ */
+function wp_is_writable( $path ) {
+    return is_writable( $path );
+}
