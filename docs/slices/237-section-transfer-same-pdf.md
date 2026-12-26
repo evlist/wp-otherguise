@@ -83,6 +83,10 @@ Decided here: **no comparison command for now**. The list is built from the opti
 
 Not read and therefore **not in the list**: options of the Media module and of Media Helper that change image sizes or captions in the page, the registered image sizes of the theme, and any option of a third-party plugin (cache, optimisation) that rewrites the HTML before Gotenberg reads it. The comparison of the two PDFs by Eric (rehearsal testing → staging) is what will reveal them.
 
+### 237e — the PDF of a section from the command line
+
+Requested by Eric on 2026-12-26, to fetch the PDF of a section on a server and compare testing and production. `wp otherguise books pdf <post> [--mode=print] [--file=<path>] [--project=<id>] [--numbered] [--force] [--dry-run]` (class `Cli\PdfCommand`): `<post>` is an id or a slug; `PdfJobs::render_now()` runs the conversion **in the process of the command** (the job that `request()` would queue for WP-Cron is run at once; the real scheduler is put back afterwards), so it needs the rendering server of `books_renderer` and the post must be published (or have a private link). The same cache key and file as the button of the administration: a PDF already in the cache is reused unless `--force`; `--file` copies it (an existing file is replaced; the directory must exist). `--dry-run` converts nothing and says whether the cache holds this PDF (non-zero exit when it does not). Exit code non-zero on any refusal (unknown post or mode, no server, failed conversion, file not written). Tried only under PHPUnit with a fake renderer; **never with a real Gotenberg server or on a real WordPress**. The cache file name is a hash: this command is the way to get the file without knowing it.
+
 ## Exit codes and automation
 
 Every command returns a **non-zero exit code on a refusal** and is usable without intervention by the rollout script (`--dry-run`, then the real run, a report). Each can be run twice.

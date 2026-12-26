@@ -17,6 +17,7 @@ use Otherguise\Books\Admin\SettingsScreen;
 use Otherguise\Books\Preview\EditorPreview;
 use Otherguise\Books\Cli\MergeLogCommand;
 use Otherguise\Books\Cli\PaginationCommand;
+use Otherguise\Books\Cli\PdfCommand;
 use Otherguise\Books\Cli\ProfileCommand;
 use Otherguise\Books\Cli\ProjectCommand;
 use Otherguise\Books\Cli\RendererCommand;
@@ -358,6 +359,7 @@ final class Module implements ModuleInterface, DescribedModule {
 				}
 			)
 		);
+		PdfCommand::register( fn() => $this->jobs( new PageFormat(), new RendererSettings() ) );
 		\WP_CLI::add_command(
 			'otherguise books renderer',
 			new RendererCommand(

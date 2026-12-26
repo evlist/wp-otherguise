@@ -1128,6 +1128,91 @@ class BooksPdfTest extends TestCase {
 	}
 
 	/**
+	 * `render_now()` runs the conversion at once, without queueing it, and serves the files the second time (slice 237e).
+	 *
+	 * @return void
+	 */
+	public function test_render_now_converts_in_the_process(): void {
+		$calls     = array();
+		$scheduled = array();
+		$jobs      = $this->jobs( $calls, $scheduled, array( '%PDF-1.7 bytes' ), 2 );
+		$this->configure();
+
+		$state = $jobs->render_now( 12, 'print' );
+
+		$this->assertSame( 'done', $state['status'] );
+		$this->assertSame( 2, $state['pages'] );
+		$this->assertCount( 1, $calls );
+		$this->assertSame( array(), $scheduled, 'Nothing was left for WP-Cron.' );
+
+		$jobs->render_now( 12, 'print' );
+		$this->assertCount( 1, $calls, 'The same conversion is served from the files.' );
+
+		$jobs->render_now( 12, 'print', true );
+		$this->assertSame( array(), $scheduled );
+		$this->assertCount( 2, $calls, 'A forced run converts again.' );
+
+		$request = $jobs->request( 12, 'print', true );
+		$this->assertSame( 'queued', $request['status'], 'The real scheduler is back after render_now().' );
+		$this->assertCount( 1, $scheduled );
+	}
+
+	/**
+	 * The command writes the PDF where it is asked and refuses what it cannot make (slice 237e).
+	 *
+	 * @return void
+	 */
+	public function test_the_pdf_command(): void {
+		$calls     = array();
+		$scheduled = array();
+		$jobs      = $this->jobs( $calls, $scheduled, array( '%PDF-1.7 bytes' ), 2 );
+		$this->configure();
+
+		$lines  = array();
+		$errors = array();
+		$target = $this->directory . '/out.pdf';
+		$make   = function ( $resolve = null ) use ( $jobs, &$lines, &$errors ) {
+			return new \Otherguise\Books\Cli\PdfCommand(
+				static fn() => $jobs,
+				$resolve ?? static fn( $ref ) => 'repos' === $ref || '12' === $ref ? 12 : 0,
+				null,
+				static function ( $line ) use ( &$lines ) {
+					$lines[] = $line;
+				},
+				static function ( $line ) use ( &$lines ) {
+					$lines[] = 'OK ' . $line;
+				},
+				static function ( $line ) use ( &$errors ) {
+					$errors[] = $line;
+				}
+			);
+		};
+
+		$make()( array( 'nothing' ), array() );
+		$this->assertCount( 1, $errors );
+		$this->assertCount( 0, $calls );
+
+		$make()( array( '12' ), array( 'dry-run' => true ) );
+		$this->assertCount( 2, $errors, 'A dry run on an empty cache is a refusal.' );
+		$this->assertCount( 0, $calls );
+
+		$make()( array( 'repos' ), array( 'file' => $target ) );
+		$this->assertCount( 2, $errors );
+		$this->assertSame( '%PDF-1.7 bytes', file_get_contents( $target ) );
+		$this->assertStringContainsString( '2 page(s)', end( $lines ) );
+
+		$make()( array( '12' ), array( 'dry-run' => true ) );
+		$this->assertCount( 2, $errors, 'A dry run finds the PDF that was made.' );
+		$this->assertCount( 1, $calls );
+
+		$make()( array( '12' ), array( 'file' => '/nonexistent-dir/x.pdf' ) );
+		$this->assertCount( 3, $errors, 'A file that cannot be written is a refusal.' );
+
+		$make()( array( '12' ), array( 'mode' => 'unknown' ) );
+		$this->assertCount( 4, $errors );
+	}
+
+	/**
 	 * A post that is no longer published when its job runs.
 	 *
 	 * @return void

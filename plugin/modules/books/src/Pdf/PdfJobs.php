@@ -245,6 +245,40 @@ final class PdfJobs {
 	}
 
 	/**
+	 * Makes the PDF of a post **now**, in this process, for the command line (slice 237e): the conversion that `request()` would queue for WP-Cron is run at
+	 * once. A PDF that the files already hold for the same conversion is not made again unless `$force`.
+	 *
+	 * @param int    $post_id  Post.
+	 * @param string $mode     Slug of the mode.
+	 * @param bool   $force    Make a new conversion even when the files hold one.
+	 * @param int    $project  Id of the book project whose rules apply (0: the first that covers the post).
+	 * @param bool   $numbered Number the tables of contents (several passes).
+	 * @return array<string, mixed>|\WP_Error The state after the conversion.
+	 */
+	public function render_now( $post_id, $mode, $force = false, $project = 0, $numbered = false ) {
+		$queued   = null;
+		$schedule = $this->schedule;
+
+		$this->schedule = static function ( $id, $slug, $key, $for_project = 0, $with_numbers = false ) use ( &$queued ) {
+			$queued = array( $id, $slug, $key, $for_project, $with_numbers );
+		};
+
+		try {
+			$state = $this->request( $post_id, $mode, $force, $project, $numbered );
+		} finally {
+			$this->schedule = $schedule;
+		}
+
+		if ( null === $queued ) {
+			return $state;
+		}
+
+		$this->run( ...$queued );
+
+		return $this->status( $post_id, $mode, $project, $numbered );
+	}
+
+	/**
 	 * Gives the state of the conversion of a post for what it is now.
 	 *
 	 * @param int    $post_id Post.
