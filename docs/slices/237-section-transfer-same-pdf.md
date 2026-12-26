@@ -1,0 +1,53 @@
+<!--
+SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Slice 237 — the section transfer, completed to give the same PDF
+
+Status: **in progress** (237a to 237d). Dependencies: 236 (the transfer), 223 (sections), the Media module, Media Helper (for the missing media), the Index module. Requested on 2026-12-26 by the infrastructure session ("Shared room") before the rollout 020; Eric said **go** with these choices: **missing media are added** (Media Helper gets a command), **associations that no longer exist on the source are removed by default**, **only the indexes made by hand are transported**, and the **rehearsal is done between testing and staging** by Eric (no session has access to a server).
+
+## Why
+
+After rollout 010 (tag `rollout-11`, otherguise `bd3e713`) the section of testing must give **the same PDF** on production (same posts, units, project and printer profile, media, associations, index). The only accepted differences are the addresses (so the QR codes). Testing and production come from one copy and then lived apart: **an id is reliable only for what existed at the synchronisation**; the same number can name two different objects created since. So nothing is matched by id alone.
+
+## What 236 does not do yet
+
+1. `media/illustrated-by` (post → attachment, qualified by `modes/mode` and `triples/position`) is not exported: the predicate filter is `books/`, `triples/`, and `SectionExporter::node()` does not know the entity type `mode`.
+2. The import only adds relations.
+3. A post is matched by guid only; a media by guid, then file, and a missing one is reported without blocking.
+4. A media that exists on disk (Nextcloud mounted in uploads) but is not in the library cannot be registered.
+5. The meta allow-list does not carry what the PDF needs (for example `wp_media_helper_date`).
+6. `index/*` is left out.
+
+## Slices
+
+### 237a — posts and media matched with certainty, no import on a doubt
+
+- **Posts**: the file carries `guid`, `slug` and `source_id` (already there) and the importer matches by guid, **checks** with slug and id. Rules: guid found → the post; guid not found → look at the slug of the same type and parent: **found with another guid → stop** (a different object has taken the name); nothing → create. When the guid finds a post whose slug differs, report it (a rename) and continue. A contradiction **stops the whole import before any write** (exit code non-zero), listed by `check` and `--dry-run`.
+- **Media**: matched by the **path relative to uploads first** (`_wp_attached_file`), then by guid. A file that exists under the uploads directory but not in the library is **registered** (237a2, below) and its title, caption, alternative text, date and useful meta are applied from the file. A file that exists nowhere: `check` / `--dry-run` list it and **the real import refuses to start** (the attachments are references, a missing one cannot give the same PDF). `--allow-missing-media` is the explicit way to go on anyway (the report says so).
+- The export carries for each attachment: `file`, `title`, `caption`, `alt`, `date`, `mime` and the allow-listed attachment meta.
+- **237a2 — Media Helper**: a public function / command to register an existing file in the library (`AttachmentRegistrar::register` is what the scanner uses; to be read in the repository `evlist/wp-media-helper`, which has to be attached to the session). The transfer calls it through a filter (`books_transfer_register_attachment`), so Otherguise does not depend on Media Helper.
+- The meta allow-list is revised from the `meta_left` of the export of the real section (Eric runs `export` on testing and sends the list).
+
+### 237b — the associations of media, with their modes and ranks, and their removal
+
+- The predicate filter also carries `media/`; `node()` knows the entity type `mode` (stored as `{type: "mode", slug}`); the qualifiers `modes/mode` and `triples/position` are kept.
+- **Removal (by default)**: for each exported post, the associations `post → attachment` (and the other exported predicates) that exist on the target and **not in the file** are removed, **restricted to the predicates the file carries** (a predicate the file does not know is never touched). `--dry-run` lists them; the removed statements are written to a **journal file** (`--journal=<file>`, JSON, by default next to the import file) from which `wp otherguise books section restore-relations <journal>` puts them back. `--keep-extra` turns the removal off.
+- A relation to a post or media that cannot be matched is reported (it makes the import refuse, as in 237a, for media).
+
+### 237c — the index made by hand
+
+Only what a person decided is transported (Eric's choice): the **assignments made by hand** (motif → topic), the **manual mentions** (source `hand`), and what they need: the **topics** they point to and their **ancestors**, identified by **stable identities** (the keys, the Wikidata item when there is one, the parent chain by label), **never by term ids**; the labels, kinds, designations and pinned keys of those topics. Automatic mentions, observations and the Wikidata enrichment are **not** carried (the reading of the pages gives them back). To do first: read how a manual assignment is stored (`Designation\Assigner`, `Observations`, the term meta of `index_topic`) and **check that a reading after the import (the save of a post, the background job) does not replace the manual state** (it is manual by design: "a new reading never changes it"). The file gets a block `index` with its own version; `check` lists the topics that would be created or that clash (same key, different topic: stop).
+
+### 237d — what else changes the PDF
+
+A list (a document, then a `wp otherguise books section settings` read-only comparison command if it is cheap) of the options and rows that change the PDF and are **not** carried by the transfer: page format and printer profile settings, the style sheets and variants of the modes, the templates of the child theme, the Media Helper and Otherguise options. For each: where it lives, whether the rollout script has to **compare** or **copy** it.
+
+## Exit codes and automation
+
+Every command returns a **non-zero exit code on a refusal** and is usable without intervention by the rollout script (`--dry-run`, then the real run, a report). Each can be run twice.
+
+## Honest limits
+
+Everything is tried only under PHPUnit with stand-ins of WordPress and a MariaDB for the statements. **Never tried on a real WordPress**: media registration, the real uploads directory, the index of the real section. The rehearsal between testing and staging is Eric's.
