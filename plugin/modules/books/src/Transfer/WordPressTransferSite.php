@@ -36,7 +36,7 @@ final class WordPressTransferSite implements TransferSite {
 	 * @return string[]
 	 */
 	public static function allowed_meta() {
-		$keys = apply_filters( 'books_transfer_meta', array( 'books_merge_limit', '_wp_page_template', '_books_project', '_books_profile' ) );
+		$keys = apply_filters( 'books_transfer_meta', array( 'books_merge_limit', '_wp_page_template', '_books_project', '_books_profile', 'wp_media_helper_date', 'byline' ) );
 
 		return is_array( $keys ) ? array_values( array_filter( $keys, 'is_string' ) ) : array();
 	}
@@ -60,7 +60,7 @@ final class WordPressTransferSite implements TransferSite {
 
 		foreach ( array_keys( (array) get_post_meta( $post->ID ) ) as $key ) {
 			if ( in_array( $key, $allowed, true ) ) {
-				$meta[ $key ] = (string) get_post_meta( $post->ID, $key, true );
+				$meta[ $key ] = get_post_meta( $post->ID, $key, true );
 			} elseif ( ! in_array( $key, self::INTERNAL, true ) ) {
 				$left[] = (string) $key;
 			}
@@ -400,7 +400,7 @@ final class WordPressTransferSite implements TransferSite {
 
 		foreach ( (array) $fields['meta'] as $key => $value ) {
 			if ( in_array( (string) $key, $allowed, true ) ) {
-				update_post_meta( $id, (string) $key, wp_slash( (string) $value ) );
+				update_post_meta( $id, (string) $key, wp_slash( $value ) );
 			}
 		}
 

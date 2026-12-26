@@ -285,6 +285,24 @@ final class SectionImporter {
 	}
 
 	/**
+	 * A value with its keys sorted at every level, for comparing meta values that are arrays.
+	 *
+	 * @param array<mixed> $value The value.
+	 * @return array<mixed>
+	 */
+	private static function canonical( array $value ) {
+		ksort( $value );
+
+		foreach ( $value as $key => $item ) {
+			if ( is_array( $item ) ) {
+				$value[ $key ] = self::canonical( $item );
+			}
+		}
+
+		return $value;
+	}
+
+	/**
 	 * Marks the report as a refusal.
 	 *
 	 * @param array<string, mixed> $report  The report.
@@ -450,7 +468,7 @@ final class SectionImporter {
 		$meta = array();
 
 		foreach ( (array) ( $post['meta'] ?? array() ) as $key => $value ) {
-			$meta[ (string) $key ] = Placeholders::decode( (string) $value, $addresses );
+			$meta[ (string) $key ] = is_string( $value ) ? Placeholders::decode( $value, $addresses ) : $value;
 		}
 
 		$thumbnail = null === ( $post['thumbnail'] ?? null ) ? 0 : (int) ( $files['by_guid'][ (string) $post['thumbnail'] ] ?? 0 );
@@ -524,10 +542,9 @@ final class SectionImporter {
 			}
 		}
 
-		$meta = (array) $now['meta'];
+		$meta = self::canonical( (array) $now['meta'] );
 
-		ksort( $meta );
-		ksort( $fields['meta'] );
+		$fields['meta'] = self::canonical( (array) $fields['meta'] );
 
 		$wanted = array();
 

@@ -192,7 +192,8 @@ final class SectionExporter {
 		$meta   = array();
 
 		foreach ( (array) $post['meta'] as $key => $value ) {
-			$meta[ (string) $key ] = Placeholders::encode( (string) $value, $addresses );
+			// A value is kept as it is (the project and profile are arrays); only a string can hold an address of this site.
+			$meta[ (string) $key ] = is_string( $value ) ? Placeholders::encode( $value, $addresses ) : $value;
 		}
 
 		$content = Placeholders::encode( (string) $post['content'], $addresses );

@@ -260,6 +260,37 @@ class BooksTransferImportDbTest extends Otherguise_Test_Transfer_Case {
 	}
 
 	/**
+	 * A meta value that is an array (the book project and its printer profile) travels as it is, and a second import finds it the same (slice 237).
+	 *
+	 * @return void
+	 */
+	public function test_array_meta_travels_as_it_is(): void {
+		$project = array(
+			'scaling' => 'adapt',
+			'folios'  => true,
+			'author'  => 'Eric',
+		);
+
+		$this->site->posts[1]['meta'] = array( '_books_project' => $project );
+
+		$document = $this->document();
+
+		$kept = array_values( array_filter( $document['posts'], static fn( $post ) => 'https://testing.example/?p=1' === $post['guid'] ) );
+
+		$this->assertSame( $project, $kept[0]['meta']['_books_project'] );
+
+		$this->import( $document );
+
+		$read = $this->target->read( $this->target->find( 'https://testing.example/?p=1' ) );
+
+		$this->assertSame( $project, $read['meta']['_books_project'] );
+
+		$again = $this->import( $document );
+
+		$this->assertSame( array(), $again['updated'], 'The same array is the same value.' );
+	}
+
+	/**
 	 * A parent that is in the file is created first, whatever the order of the file.
 	 *
 	 * @return void
