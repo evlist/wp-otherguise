@@ -121,6 +121,7 @@ final class PdfCommand {
 	 * ## EXAMPLES
 	 *
 	 *     wp otherguise books pdf my-section --file=/tmp/my-section.pdf
+	 *     wp otherguise books pdf my-section --user=eric --file=/tmp/my-section.pdf   # a section that is not published: a user is needed for its private link
 	 *
 	 * @param array $args       Positional arguments.
 	 * @param array $assoc_args Named arguments.
@@ -162,7 +163,7 @@ final class PdfCommand {
 			$state = $jobs->render_now( $post, $mode, isset( $assoc_args['force'] ), $project, $number );
 
 			if ( $state instanceof \WP_Error ) {
-				( $this->fail )( $state->get_error_message() );
+				( $this->fail )( $state->get_error_message() . ( 'books_pdf_link_forbidden' === $state->get_error_code() ? ' The command line has no user: run it with --user=<login> (a user who may share private links).' : '' ) );
 				return;
 			}
 
