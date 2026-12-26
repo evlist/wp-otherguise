@@ -12,6 +12,7 @@ namespace Otherguise\Index\Transfer;
 
 use Otherguise\Index\Designations;
 use Otherguise\Index\Observations;
+use Otherguise\Index\Reading;
 use Otherguise\Index\Topics;
 
 defined( 'ABSPATH' ) || exit;
@@ -63,6 +64,9 @@ final class TransferWiring {
 			}
 		);
 
+		// While a post of the file is written the reading of saved posts is paused (slice 237g).
+		$add_action( 'books_transfer_writing', array( Reading::class, 'pause' ), 10, 0 );
+		$add_action( 'books_transfer_written', array( Reading::class, 'resume' ), 10, 0 );
 		$add_action( 'books_transfer_blocks', array( $wiring, 'blocks' ), 10, 2 );
 		$add_action( 'books_transfer_import_block', array( $wiring, 'import' ), 10, 4 );
 		$add_action( 'books_transfer_restore_block', array( $wiring, 'restore' ), 10, 4 );

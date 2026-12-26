@@ -84,6 +84,17 @@ final class Otherguise_Test_Memory_Designations implements Designations {
 	}
 
 	/**
+	 * Replaces the evidence.
+	 *
+	 * @param int   $id       Id.
+	 * @param array $evidence Evidence.
+	 * @return void
+	 */
+	public function set_evidence( $id, array $evidence ) {
+		$this->designations[ (int) $id ]['evidence'] = $evidence;
+	}
+
+	/**
 	 * Says what the system found.
 	 *
 	 * @param int    $id       Id.

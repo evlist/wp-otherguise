@@ -312,6 +312,22 @@ class IndexTransferDbTest extends Otherguise_Test_Database_Case {
 	}
 
 	/**
+	 * A motif that exists with another evidence (a reading made one) gets the evidence of the file (slice 237g).
+	 *
+	 * @return void
+	 */
+	public function test_an_existing_motif_gets_the_evidence_of_the_file(): void {
+		$this->source();
+
+		$id = $this->target_designations->create( 'post/link|albepierre', 'post/link', array( 'kind' => 'any', 'levels' => array( 'x' ) ) );
+
+		$report = $this->service( true )->import( $this->block(), array( 'g1' => 11, 'g2' => 12 ), false, false );
+
+		$this->assertSame( array( 'post/link|albepierre' ), $report['motifs_updated'] );
+		$this->assertSame( array( 'label' => 'Albepierre' ), $this->target_designations->get( $id )['evidence'] );
+	}
+
+	/**
 	 * A topic that exists is updated to what the file says.
 	 *
 	 * @return void
@@ -380,5 +396,25 @@ class IndexTransferDbTest extends Otherguise_Test_Database_Case {
 		$this->assertSame( 2, $back['restored'] );
 		$this->assertCount( 2, $this->statements->match( Ref::post( 11 ), Observations::OBSERVES ) );
 		$this->assertCount( 2, $this->statements->match( Ref::post( 11 ), Mentions::MENTIONS ) );
+	}
+
+	/**
+	 * While the transfer writes a post, the saved posts are not read again; pauses nest (slice 237g).
+	 *
+	 * @return void
+	 */
+	public function test_the_reading_is_paused_while_the_transfer_writes(): void {
+		$this->assertFalse( \Otherguise\Index\Reading::paused() );
+
+		\Otherguise\Index\Reading::pause();
+		\Otherguise\Index\Reading::pause();
+		\Otherguise\Index\Reading::resume();
+
+		$this->assertTrue( \Otherguise\Index\Reading::paused() );
+
+		\Otherguise\Index\Reading::resume();
+		\Otherguise\Index\Reading::resume();
+
+		$this->assertFalse( \Otherguise\Index\Reading::paused() );
 	}
 }

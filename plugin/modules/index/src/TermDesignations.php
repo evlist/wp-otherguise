@@ -136,6 +136,17 @@ final class TermDesignations implements Designations {
 	}
 
 	/**
+	 * Replaces the evidence of a motif.
+	 *
+	 * @param int                  $id       Id.
+	 * @param array<string, mixed> $evidence The evidence.
+	 * @return void
+	 */
+	public function set_evidence( $id, array $evidence ) {
+		update_term_meta( (int) $id, self::EVIDENCE, wp_slash( (string) wp_json_encode( $evidence, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ) );
+	}
+
+	/**
 	 * Says what the system found.
 	 *
 	 * @param int                         $id       Id.

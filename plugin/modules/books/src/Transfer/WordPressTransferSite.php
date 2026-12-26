@@ -338,6 +338,24 @@ final class WordPressTransferSite implements TransferSite {
 	 * @return int
 	 */
 	public function write( $id, array $fields ) {
+		// The index is written by the transfer too: a module that reads the posts when they are saved is asked to leave these writes alone (slice 237g).
+		do_action( 'books_transfer_writing' );
+
+		try {
+			return $this->save( $id, $fields );
+		} finally {
+			do_action( 'books_transfer_written' );
+		}
+	}
+
+	/**
+	 * Writes a post, its meta, its terms and its featured image.
+	 *
+	 * @param int                  $id     Post (0 to create).
+	 * @param array<string, mixed> $fields The fields.
+	 * @return int The id, 0 when it could not be written.
+	 */
+	private function save( $id, array $fields ) {
 		$args = array(
 			'post_type'     => (string) $fields['type'],
 			'post_status'   => (string) $fields['status'],
@@ -347,6 +365,8 @@ final class WordPressTransferSite implements TransferSite {
 			'post_excerpt'  => (string) $fields['excerpt'],
 			'post_date'     => (string) $fields['date'],
 			'post_date_gmt' => (string) $fields['date_gmt'],
+			// Without it WordPress gives a draft the date of the update, whatever `post_date` says.
+			'edit_date'     => true,
 			'post_parent'   => (int) $fields['parent'],
 			'menu_order'    => (int) $fields['menu_order'],
 		);

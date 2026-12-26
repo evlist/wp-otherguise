@@ -232,7 +232,7 @@ final class PagesService {
 	public function on_save( $post_id ) {
 		$post_id = (int) $post_id;
 
-		if ( $post_id <= 0 || 'publish' !== get_post_status( $post_id ) || ! in_array( get_post_type( $post_id ), (array) ( $this->post_types )(), true ) || ! $this->is_on() ) {
+		if ( \Otherguise\Index\Reading::paused() || $post_id <= 0 || 'publish' !== get_post_status( $post_id ) || ! in_array( get_post_type( $post_id ), (array) ( $this->post_types )(), true ) || ! $this->is_on() ) {
 			return;
 		}
 

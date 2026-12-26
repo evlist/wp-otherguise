@@ -49,6 +49,15 @@ interface Designations {
 	public function get( $id );
 
 	/**
+	 * Replaces what a motif was found from (the transfer of a section brings it back to what the source holds).
+	 *
+	 * @param int                  $id       Id.
+	 * @param array<string, mixed> $evidence The evidence.
+	 * @return void
+	 */
+	public function set_evidence( $id, array $evidence );
+
+	/**
 	 * Says what the system found: its state and the topic it proposed.
 	 *
 	 * @param int                         $id       Id.

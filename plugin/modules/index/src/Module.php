@@ -386,7 +386,7 @@ final class Module implements ModuleInterface, DescribedModule, DisabledByDefaul
 	public function queue_post( $post_id ) {
 		$post_id = (int) $post_id;
 
-		if ( $post_id > 0 && in_array( get_post_type( $post_id ), $this->post_types(), true ) && ! wp_is_post_revision( $post_id ) ) {
+		if ( ! Reading::paused() && $post_id > 0 && in_array( get_post_type( $post_id ), $this->post_types(), true ) && ! wp_is_post_revision( $post_id ) ) {
 			$this->queue[ $post_id ] = true;
 		}
 	}

@@ -159,10 +159,11 @@ final class TopicsWriter {
 			} else {
 				$have = (array) $this->designations->get( $id );
 
-				if ( (string) $have['state'] !== (string) $motif['state'] || wp_json_encode( (array) $have['proposal'] ) !== wp_json_encode( $proposal ) || wp_json_encode( $this->designations->enrichment( $id ) ) !== wp_json_encode( (array) $motif['enrichment'] ) ) {
+				if ( wp_json_encode( (array) $have['evidence'] ) !== wp_json_encode( (array) $motif['evidence'] ) || (string) $have['state'] !== (string) $motif['state'] || wp_json_encode( (array) $have['proposal'] ) !== wp_json_encode( $proposal ) || wp_json_encode( $this->designations->enrichment( $id ) ) !== wp_json_encode( (array) $motif['enrichment'] ) ) {
 					$report['motifs_updated'][] = $key;
 
 					if ( ! $dry ) {
+						$this->designations->set_evidence( $id, (array) $motif['evidence'] );
 						$this->designations->set_state( $id, (string) $motif['state'], $proposal );
 						$this->designations->set_enrichment( $id, (array) $motif['enrichment'] );
 					}
