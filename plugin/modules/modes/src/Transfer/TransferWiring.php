@@ -73,6 +73,14 @@ final class TransferWiring {
 							'name'        => (string) $slug,
 							'fields'      => 'ids',
 							'numberposts' => 1,
+							// Only a template of the active theme hides its file: the ones of an old theme hide nothing.
+							'tax_query'   => array(
+								array(
+									'taxonomy' => 'wp_theme',
+									'field'    => 'name',
+									'terms'    => (string) get_stylesheet(),
+								),
+							),
 						)
 					),
 					static fn( $id ) => (string) get_post_meta( (int) $id, '_wp_page_template', true )
