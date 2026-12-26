@@ -370,7 +370,7 @@ final class IndexTransfer {
 			$row  = $wanted[ $key ] ?? null;
 			$want = null === $row ? 0 : (int) ( $topics[ (string) $row['topic'] ] ?? 0 );
 
-			if ( null !== $row && $want !== 0 && ( null === $have || (int) $have['topic'] !== $want || $have['by'] !== (string) $row['by'] ) ) {
+			if ( null !== $row && 0 !== $want && ( null === $have || $want !== (int) $have['topic'] || (string) $row['by'] !== $have['by'] ) ) {
 				++$report['assignments'];
 
 				if ( null !== $have && ! $keep ) {
