@@ -116,6 +116,9 @@ class ModesModuleTest extends TestCase {
 				),
 				'wp_insert_post'                => array( array( \Otherguise\Modes\Template\NewPostTemplate::class, 'apply', 10, 3 ) ),
 				'cli_init'                      => array( array( Module::class, 'register_commands', 10, 0 ) ),
+				'books_transfer_blocks'         => array( array( \Otherguise\Modes\Transfer\TransferWiring::class, 'blocks', 20, 2 ) ),
+				'books_transfer_import_block'   => array( array( \Otherguise\Modes\Transfer\TransferWiring::class, 'import', 10, 4 ) ),
+				'books_transfer_restore_block'  => array( array( \Otherguise\Modes\Transfer\TransferWiring::class, 'restore', 10, 4 ) ),
 			),
 			$hooks
 		);

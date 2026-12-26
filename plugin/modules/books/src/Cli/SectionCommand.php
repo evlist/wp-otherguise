@@ -405,9 +405,10 @@ final class SectionCommand {
 		( $this->log )( 'Uid: ' . $done['uid'] );
 
 		foreach ( array(
-			'meta_left' => 'Meta left out (not on the allow-list)',
-			'skipped'   => 'Relations left out (no name without an id of this site)',
-			'absolute'  => 'Absolute addresses of this site still in the text',
+			'meta_left'   => 'Meta left out (not on the allow-list)',
+			'skipped'     => 'Relations left out (no name without an id of this site)',
+			'absolute'    => 'Absolute addresses of this site still in the text',
+			'block_notes' => 'To check',
 		) as $key => $label ) {
 			if ( array() !== $done[ $key ] ) {
 				( $this->log )( $label . ': ' . implode( ', ', array_map( 'strval', $done[ $key ] ) ) );
@@ -523,6 +524,16 @@ final class SectionCommand {
 		}
 
 		foreach ( (array) ( $done['blocks'] ?? array() ) as $name => $block ) {
+			if ( isset( $block['declared'] ) ) {
+				( $this->log )( sprintf( 'Block %s: %d variant(s) to declare (%d replaced), %d already the same', $name, (int) $block['declared'], (int) $block['replaced'], (int) $block['same'] ) );
+
+				foreach ( (array) ( $block['failed'] ?? array() ) as $failure ) {
+					( $this->log )( 'Block ' . $name . ' failed: ' . $failure );
+				}
+
+				continue;
+			}
+
 			( $this->log )(
 				sprintf(
 					'Block %s: %d topic(s) to create, %d to update, %d motif(s) to create, %d to update, %d observation(s), %d mention(s), %d assignment(s) changed',

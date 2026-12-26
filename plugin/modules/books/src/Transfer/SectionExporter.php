@@ -92,10 +92,11 @@ final class SectionExporter {
 		}
 
 		$this->notes = array(
-			'meta_left' => array(),
-			'skipped'   => array(),
-			'unknown'   => array(),
-			'absolute'  => array(),
+			'meta_left'   => array(),
+			'skipped'     => array(),
+			'unknown'     => array(),
+			'absolute'    => array(),
+			'block_notes' => array(),
 		);
 
 		$ids       = $this->tree( $root );
@@ -138,6 +139,12 @@ final class SectionExporter {
 		);
 
 		$this->notes['meta_left'] = array_values( array_unique( $this->notes['meta_left'] ) );
+
+		foreach ( (array) $document['blocks'] as $name => $block ) {
+			foreach ( (array) ( $block['notes'] ?? array() ) as $note ) {
+				$this->notes['block_notes'][] = (string) $name . ': ' . (string) $note;
+			}
+		}
 
 		return array(
 			'document' => $document,

@@ -279,6 +279,8 @@ final class Module implements ModuleInterface, DescribedModule {
 		( $this->add_action )( 'init', array( $this, 'register_stylesheet_loader' ), 20, 0 );
 		( $this->add_action )( 'wp_insert_post', array( new NewPostTemplate( $this->default_templates ), 'apply' ), 10, 3 );
 		( $this->add_action )( 'cli_init', array( $this, 'register_commands' ), 10, 0 );
+		// Slice 237i: the declarations of the variants travel with a section of Books, through filters (Books knows nothing of this module).
+		Transfer\TransferWiring::on_wordpress( $this->add_action, fn() => $this->variants(), fn() => $this->modes );
 
 		if ( ( $this->is_admin )() ) {
 			( new Admin( new Environment(), $this->modes, $this->variants(), $this->lookup, $this->settings, $this->stylesheets(), $this->stylesheet_files, $this->default_templates ) )->register( $this->add_action );
