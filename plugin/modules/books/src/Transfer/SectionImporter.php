@@ -108,6 +108,9 @@ final class SectionImporter {
 			'conflicts'           => array(),
 			'renamed'             => array(),
 			'removed'             => array(),
+			'blocks'              => array(),
+			'blocks_unread'       => array(),
+			'block_removed'       => array(),
 		);
 
 		if ( empty( $document['with_projects'] ) ) {
@@ -128,6 +131,12 @@ final class SectionImporter {
 
 		if ( array() !== $report['conflicts'] ) {
 			return $this->refused( $report, 'The file and this site contradict each other on ' . count( $report['conflicts'] ) . ' post(s): nothing was written.' );
+		}
+
+		$this->check_blocks( (array) ( $document['blocks'] ?? array() ), $report );
+
+		if ( array() !== $report['conflicts'] ) {
+			return $this->refused( $report, 'The file and this site contradict each other (' . count( $report['conflicts'] ) . '): nothing was written.' );
 		}
 
 		if ( array() !== $report['missing_attachments'] && empty( $options['allow_missing_media'] ) ) {
@@ -174,6 +183,8 @@ final class SectionImporter {
 			$ids[ $guid ] = $written;
 		}
 
+		$this->write_blocks( (array) ( $document['blocks'] ?? array() ), $ids, $dry, ! empty( $options['keep_extra'] ), $report );
+
 		( new RelationSync( $this->statements, $this->site ) )->apply( $document, $ids, $files, $dry, ! empty( $options['keep_extra'] ), $report );
 
 		return $report;
@@ -206,6 +217,71 @@ final class SectionImporter {
 			'uid'   => (string) $uid,
 			'posts' => $posts,
 		);
+	}
+
+	/**
+	 * Asks the modules that answer for a block of the file (the index) whether they can read it; a contradiction is a conflict, and a block that nobody answers is only reported.
+	 *
+	 * @param array<string, mixed> $blocks The blocks of the file.
+	 * @param array<string, mixed> $report The report.
+	 * @return void
+	 */
+	private function check_blocks( array $blocks, array &$report ) {
+		foreach ( $blocks as $name => $block ) {
+			$answer = apply_filters(
+				'books_transfer_import_block',
+				null,
+				(string) $name,
+				$block,
+				array(
+					'ids'   => array(),
+					'check' => true,
+				)
+			);
+
+			if ( ! is_array( $answer ) ) {
+				$report['blocks_unread'][] = (string) $name;
+			} elseif ( empty( $answer['ok'] ) ) {
+				foreach ( (array) ( $answer['conflicts'] ?? array() ) as $conflict ) {
+					$report['conflicts'][] = (string) $name . ': ' . (string) $conflict;
+				}
+			}
+		}
+	}
+
+	/**
+	 * Reads the blocks of the file (the index), once the posts are written.
+	 *
+	 * @param array<string, mixed> $blocks The blocks of the file.
+	 * @param array<string, int>   $ids    The posts of the file (guid => id).
+	 * @param bool                 $dry    Write nothing.
+	 * @param bool                 $keep   Keep what the file does not have.
+	 * @param array<string, mixed> $report The report.
+	 * @return void
+	 */
+	private function write_blocks( array $blocks, array $ids, $dry, $keep, array &$report ) {
+		foreach ( $blocks as $name => $block ) {
+			$answer = apply_filters(
+				'books_transfer_import_block',
+				null,
+				(string) $name,
+				$block,
+				array(
+					'ids'  => $ids,
+					'dry'  => $dry,
+					'keep' => $keep,
+				)
+			);
+
+			if ( ! is_array( $answer ) ) {
+				continue;
+			}
+
+			$report['block_removed'][ (string) $name ] = (array) ( $answer['removed'] ?? array() );
+			unset( $answer['removed'] );
+
+			$report['blocks'][ (string) $name ] = $answer;
+		}
 	}
 
 	/**

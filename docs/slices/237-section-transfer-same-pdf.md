@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 237 — the section transfer, completed to give the same PDF
 
-Status: **in progress** (237a to 237d). Dependencies: 236 (the transfer), 223 (sections), the Media module, Media Helper (for the missing media), the Index module. Requested on 2026-12-26 by the infrastructure session ("Shared room") before the rollout 020; Eric said **go** with these choices: **missing media are added** (Media Helper gets a command), **associations that no longer exist on the source are removed by default**, **the whole index of the section is transported, not only what was made by hand** (changed by Eric on 2026-12-26, before 237c was coded), and the **rehearsal is done between testing and staging** by Eric (no session has access to a server).
+Status: **in progress** (237a to 237c coded, 237d to do). Dependencies: 236 (the transfer), 223 (sections), the Media module, Media Helper (for the missing media), the Index module. Requested on 2026-12-26 by the infrastructure session ("Shared room") before the rollout 020; Eric said **go** with these choices: **missing media are added** (Media Helper gets a command), **associations that no longer exist on the source are removed by default**, **the whole index of the section is transported, not only what was made by hand** (changed by Eric on 2026-12-26, before 237c was coded), and the **rehearsal is done between testing and staging** by Eric (no session has access to a server).
 
 ## Why
 
@@ -52,7 +52,13 @@ Eric's decision (2026-12-26): **all of the index** that concerns the posts of th
 - **Index options that change the rendering**: listed in 237d, copied or compared by the rollout script.
 - `check` / `--dry-run` list the topics, motifs and statements that would be created, updated or removed and the conflicts.
 
-**Not decided, to put to Eric before coding**: (1) whether the automatic observations are transported at all or only the topics, motifs, assignments and manual mentions (the file would be much smaller and the pages' reading would rebuild the rest; the cost: the PDF is only the same after the reading has run); (2) what to do with a reading that runs between the import and the PDF. Eric's instruction was "all indexes", so the default design transports everything.
+**Decided by Eric (2026-12-26): the complete version** (automatic observations included).
+
+**Coded (237c), automated tests only**
+- Index: `Index\Transfer\IndexTransfer` (export, `resolve`, import, `restore`), `TopicsWriter` (topics parents first, motifs; the file wins on an existing topic; nothing is ever deleted) and `TransferWiring` (filters `books_transfer_blocks`, `books_transfer_import_block`, `books_transfer_restore_block`, registered in `Index\Module::boot()`).
+- Books: the exporter puts `blocks.index` in the document; the importer first asks every block whether it can be read (`check`: two keys finding two topics = conflict, nothing is written, non-zero exit), writes the blocks after the posts, reports a block nobody answers (`blocks_unread`, not written), and the journal gets `blocks` (what the import removed: observations, mentions, assignments, by identity); `restore-relations` puts them back too.
+- Reading by the page job: read in `Observations::sync()` — a reading rewrites **only the observations of its own source**, matched by motif, and converges on what the page says. With the same page content it gives the observations that were imported; it changes them only if the page differs. So no pause of the job is needed; running `wp otherguise index pages` once on the target is a way to check that the PDF does not move (to be tried by Eric; never tried on a real site).
+- Not covered: topics and motifs the target has and the file has not stay (no deletion); an observation or mention of another post than the exported ones is never touched.
 
 ### 237d — what else changes the PDF
 

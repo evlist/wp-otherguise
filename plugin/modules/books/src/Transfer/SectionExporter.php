@@ -110,6 +110,11 @@ final class SectionExporter {
 		}
 
 		$relations = $this->relations( $ids, $files );
+		$blocks    = apply_filters(
+			'books_transfer_blocks',
+			array(),
+			array_combine( array_map( fn( $id ) => (string) $this->site->read( $id )['guid'], $ids ), $ids )
+		);
 		$root_post = (array) $this->site->read( $root );
 
 		$document = array(
@@ -124,6 +129,7 @@ final class SectionExporter {
 			'relations'   => $relations,
 			'attachments' => array_values( $files ),
 			'references'  => array( 'projects' => $this->projects( $root ) ),
+			'blocks'        => is_array( $blocks ) ? $blocks : array(),
 			'with_projects' => (bool) $with_projects,
 			'scope'         => array(
 				'predicates' => self::prefixes(),
@@ -141,6 +147,7 @@ final class SectionExporter {
 					'relations'   => count( $relations ),
 					'attachments' => count( $files ),
 					'projects'    => count( $document['references']['projects'] ),
+					'blocks'      => array_keys( $document['blocks'] ),
 				),
 				$this->notes
 			),

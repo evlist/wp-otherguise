@@ -514,10 +514,37 @@ final class SectionCommand {
 			'skipped_relations'   => 'Relations left out (an end is missing)',
 			'failed_relations'    => 'Relations that failed',
 			'absolute'            => 'Absolute addresses still in the text',
+			'blocks_unread'       => 'Blocks of the file that nothing here can read (not written)',
 			'missing_projects'    => 'Projects of the section that this site does not have (export with --with-projects to move them)',
 		) as $key => $label ) {
 			if ( array() !== ( $done[ $key ] ?? array() ) ) {
 				( $this->log )( $label . ': ' . implode( '; ', array_map( 'strval', $done[ $key ] ) ) );
+			}
+		}
+
+		foreach ( (array) ( $done['blocks'] ?? array() ) as $name => $block ) {
+			( $this->log )(
+				sprintf(
+					'Block %s: %d topic(s) to create, %d to update, %d motif(s) to create, %d to update, %d observation(s), %d mention(s), %d assignment(s) changed',
+					$name,
+					count( (array) ( $block['topics_created'] ?? array() ) ),
+					count( (array) ( $block['topics_updated'] ?? array() ) ),
+					count( (array) ( $block['motifs_created'] ?? array() ) ),
+					count( (array) ( $block['motifs_updated'] ?? array() ) ),
+					(int) ( $block['observations'] ?? 0 ),
+					(int) ( $block['mentions'] ?? 0 ),
+					(int) ( $block['assignments'] ?? 0 )
+				)
+			);
+
+			foreach ( (array) ( $block['failed'] ?? array() ) as $failure ) {
+				( $this->log )( 'Block ' . $name . ' failed: ' . $failure );
+			}
+		}
+
+		foreach ( (array) ( $done['block_removed'] ?? array() ) as $name => $records ) {
+			foreach ( $records as $record ) {
+				( $this->log )( ( $dry ? 'Would remove: ' : 'Removed: ' ) . $name . ': ' . $record['label'] );
 			}
 		}
 

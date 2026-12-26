@@ -154,7 +154,7 @@ final class Module implements ModuleInterface, DescribedModule, DisabledByDefaul
 		( $this->add_action )( 'wp_media_helper_places_updated', array( $this->photos(), 'tick' ), 10, 0 );
 		( $this->add_action )( PagesService::SINGLE_HOOK, array( $this->pages(), 'single' ), 10, 1 );
 		( $this->add_action )( 'wp_after_insert_post', array( $this->pages(), 'on_save' ), 30, 1 );
-
+		Transfer\TransferWiring::register( $this->add_action, array( $this, 'topics' ), array( $this, 'designations' ), array( $this, 'observations' ), fn() => \Otherguise\Core\Modules::get( 'triples' )->statements() );
 		Designation\Wiring::register_rest( $this->topics(), $this->mentions(), $this->observations(), $this->designations(), $this->add_action );
 
 		if ( is_admin() ) {

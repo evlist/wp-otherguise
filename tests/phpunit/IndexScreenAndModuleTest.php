@@ -92,6 +92,9 @@ class IndexScreenAndModuleTest extends TestCase {
 				'otherguise_index_photos'     => array( array( 'tick', 10, 0 ) ),
 				'wp_media_helper_places_updated' => array( array( 'tick', 10, 0 ) ),
 				'otherguise_index_page'       => array( array( 'single', 10, 1 ) ),
+				'books_transfer_blocks'       => array( array( 'blocks', 10, 2 ) ),
+				'books_transfer_import_block' => array( array( 'import', 10, 4 ) ),
+				'books_transfer_restore_block' => array( array( 'restore', 10, 4 ) ),
 				'rest_api_init'               => array( array( 'register', 10, 0 ), array( 'register', 10, 0 ) ),
 			),
 			$hooks

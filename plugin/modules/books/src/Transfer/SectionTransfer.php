@@ -196,7 +196,9 @@ final class SectionTransfer {
 
 		$report = ( new SectionImporter( $this->statements, $this->site ) )->run( $document, $dry, $status, $options );
 
-		if ( $report['ok'] && ! $dry && array() !== $report['removed'] ) {
+		$blocks_removed = array_filter( (array) ( $report['block_removed'] ?? array() ) );
+
+		if ( $report['ok'] && ! $dry && ( array() !== $report['removed'] || array() !== $blocks_removed ) ) {
 			$journal = '' !== (string) ( $options['journal'] ?? '' ) ? (string) $options['journal'] : $path . '.journal-' . gmdate( 'Ymd\THis' ) . '.json';
 			$json    = wp_json_encode(
 				array(
@@ -204,6 +206,7 @@ final class SectionTransfer {
 					'version' => 1,
 					'uid'     => (string) $document['uid'],
 					'removed' => $report['removed'],
+					'blocks'  => $blocks_removed,
 				),
 				JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
 			);
@@ -236,7 +239,41 @@ final class SectionTransfer {
 			return $this->refusal( 'This is not a journal of an import (format "' . self::JOURNAL . '").' );
 		}
 
-		return array_merge( array( 'ok' => true ), ( new RelationSync( $this->statements, $this->site ) )->restore( $journal, (bool) $dry ) );
+		$done = ( new RelationSync( $this->statements, $this->site ) )->restore( $journal, (bool) $dry );
+
+		foreach ( (array) ( $journal['blocks'] ?? array() ) as $name => $records ) {
+			$ids = array();
+
+			foreach ( (array) $records as $record ) {
+				$guid = (string) ( $record['post'] ?? '' );
+
+				if ( '' !== $guid ) {
+					$ids[ $guid ] = $this->site->find( $guid );
+				}
+			}
+
+			$answer = apply_filters(
+				'books_transfer_restore_block',
+				null,
+				(string) $name,
+				(array) $records,
+				array(
+					'ids' => $ids,
+					'dry' => (bool) $dry,
+				)
+			);
+
+			if ( ! is_array( $answer ) ) {
+				$done['skipped'][] = 'block ' . $name . ': nobody answers for it on this site';
+
+				continue;
+			}
+
+			$done['restored'] += (int) $answer['restored'];
+			$done['skipped']   = array_merge( $done['skipped'], (array) $answer['skipped'] );
+		}
+
+		return array_merge( array( 'ok' => true ), $done );
 	}
 
 	/**

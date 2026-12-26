@@ -616,4 +616,69 @@ class BooksTransferImportDbTest extends Otherguise_Test_Transfer_Case {
 
 		$this->assertSame( array(), $this->import( $document )['removed'] );
 	}
+
+	/**
+	 * A block of the file goes to whoever answers the filters; a contradiction stops the import before anything is written; what the block removes is journalled.
+	 *
+	 * @return void
+	 */
+	public function test_blocks_go_through_the_filters(): void {
+		$this->media_scene();
+
+		$document = $this->document();
+
+		$document['blocks'] = array( 'index' => array( 'marker' => 1 ) );
+
+		$calls = array();
+
+		$GLOBALS['otherguise_test_filters']['books_transfer_import_block'] = static function ( $result, $name, $block, $context ) use ( &$calls ) {
+			$calls[] = array( $name, $block, $context );
+
+			return ! empty( $context['check'] )
+				? array( 'ok' => true )
+				: array(
+					'ok'      => true,
+					'removed' => array(
+						array(
+							'kind' => 'mention',
+							'label' => 'a mention',
+						),
+					),
+				);
+		};
+
+		$dry = $this->import( $document, true );
+
+		$this->assertTrue( $dry['ok'] );
+		$this->assertCount( 2, $calls, 'Checked, then read (dry run).' );
+		$this->assertTrue( $calls[1][2]['dry'] );
+		$this->assertSame(
+			array(
+				'index' => array(
+					array(
+						'kind' => 'mention',
+						'label' => 'a mention',
+					),
+				),
+			),
+			$dry['block_removed']
+		);
+
+		$GLOBALS['otherguise_test_filters']['books_transfer_import_block'] = static fn( $result, $name, $block, $context ) => ! empty( $context['check'] )
+			? array(
+				'ok'        => false,
+				'conflicts' => array( 'two topics' ),
+			)
+			: array( 'ok' => true );
+
+		$refused = $this->import( $document );
+
+		$this->assertFalse( $refused['ok'] );
+		$this->assertSame( array( 'index: two topics' ), $refused['conflicts'] );
+		$this->assertSame( 0, $this->target->find( 'https://testing.example/?p=1' ) );
+
+		unset( $GLOBALS['otherguise_test_filters']['books_transfer_import_block'] );
+
+		$this->assertSame( array( 'index' ), $this->import( $document, true )['blocks_unread'], 'A block that nobody answers is reported, not written.' );
+	}
 }
