@@ -18,6 +18,11 @@ defined( 'ABSPATH' ) || exit;
  */
 final class WordPressTransferSite implements TransferSite {
 	public const SOURCE_GUID = '_otherguise_source_guid';
+	/**
+	 * The filter of Media Helper that registers a file of the uploads (a hook of another plugin, so it is not ours to prefix).
+	 */
+	public const MEDIA_HELPER_FILTER = 'wp_media_helper_register_file';
+
 	public const IMPORT_UID  = '_otherguise_import_uid';
 
 	/**
@@ -248,7 +253,7 @@ final class WordPressTransferSite implements TransferSite {
 	 */
 	public function register_attachment( $file, array $fields ) {
 		$id = (int) apply_filters( 'books_transfer_register_attachment', 0, (string) $file );
-		$id = $id > 0 ? $id : (int) apply_filters( 'wp_media_helper_register_file', 0, (string) $file );
+		$id = $id > 0 ? $id : (int) apply_filters( self::MEDIA_HELPER_FILTER, 0, (string) $file );
 
 		if ( $id <= 0 || 'attachment' !== get_post_type( $id ) ) {
 			return 0;
