@@ -26,6 +26,27 @@ final class WordPressTransferSite implements TransferSite {
 	public const IMPORT_UID  = '_otherguise_import_uid';
 
 	/**
+	 * The attachments by file, loaded once (slice 237h).
+	 *
+	 * @var LookupCache|null
+	 */
+	private $file_table = null;
+
+	/**
+	 * The attachments by guid, loaded once.
+	 *
+	 * @var LookupCache|null
+	 */
+	private $guid_table = null;
+
+	/**
+	 * The posts found by guid (only the ones that were found: a post may be created later).
+	 *
+	 * @var array<string, int>
+	 */
+	private $found = array();
+
+	/**
 	 * The meta that a post is given and that are never moved.
 	 */
 	private const INTERNAL = array( '_thumbnail_id', '_edit_lock', '_edit_last', '_wp_old_slug', '_wp_trash_meta_status', '_wp_trash_meta_time', self::SOURCE_GUID, self::IMPORT_UID );
@@ -128,6 +149,26 @@ final class WordPressTransferSite implements TransferSite {
 	 * @return int
 	 */
 	public function find( $guid ) {
+		if ( isset( $this->found[ (string) $guid ] ) ) {
+			return $this->found[ (string) $guid ];
+		}
+
+		$id = $this->look_for( (string) $guid );
+
+		if ( $id > 0 ) {
+			$this->found[ (string) $guid ] = $id;
+		}
+
+		return $id;
+	}
+
+	/**
+	 * Looks for the post that stands for a guid (two queries).
+	 *
+	 * @param string $guid Guid of the source.
+	 * @return int
+	 */
+	private function look_for( $guid ) {
 		$tied = get_posts(
 			array(
 				'post_type'   => 'any',
@@ -178,24 +219,69 @@ final class WordPressTransferSite implements TransferSite {
 	 * @return int
 	 */
 	public function find_attachment( $guid, $file ) {
+		// One query for every media instead of one per media (slice 237h): the first one found for a file is the newest, as `get_posts()` gave it.
 		if ( '' !== (string) $file ) {
-			$found = get_posts(
-				array(
-					'post_type'   => 'attachment',
-					'post_status' => 'any',
-					'meta_key'    => '_wp_attached_file',
-					'meta_value'  => (string) $file,
-					'fields'      => 'ids',
-					'numberposts' => 1,
-				)
-			);
+			$found = $this->attachments_by_file()->get( (string) $file );
 
-			if ( array() !== $found ) {
-				return (int) $found[0];
+			if ( $found > 0 ) {
+				return $found;
 			}
 		}
 
-		return '' === (string) $guid ? 0 : $this->by_guid( $guid, '+' );
+		return '' === (string) $guid ? 0 : $this->attachments_by_guid()->get( (string) $guid );
+	}
+
+	/**
+	 * The attachments by file, loaded once.
+	 *
+	 * @return LookupCache
+	 */
+	private function attachments_by_file() {
+		if ( null === $this->file_table ) {
+			$this->file_table = new LookupCache(
+				static function () {
+					global $wpdb;
+
+					return $wpdb->get_results( $wpdb->prepare( "SELECT m.meta_value, p.ID FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key = %s AND p.post_type = %s ORDER BY p.post_date DESC, p.ID DESC", '_wp_attached_file', 'attachment' ), ARRAY_N );
+				}
+			);
+		}
+
+		return $this->file_table;
+	}
+
+	/**
+	 * The attachments by guid, loaded once (the lowest id for a guid).
+	 *
+	 * @return LookupCache
+	 */
+	private function attachments_by_guid() {
+		if ( null === $this->guid_table ) {
+			$this->guid_table = new LookupCache(
+				static function () {
+					global $wpdb;
+
+					return $wpdb->get_results( $wpdb->prepare( "SELECT guid, ID FROM {$wpdb->posts} WHERE post_type = %s ORDER BY ID", 'attachment' ), ARRAY_N );
+				}
+			);
+		}
+
+		return $this->guid_table;
+	}
+
+	/**
+	 * The tables are dropped when the site changes.
+	 *
+	 * @return void
+	 */
+	private function forget() {
+		$this->found = array();
+
+		foreach ( array( $this->file_table, $this->guid_table ) as $cache ) {
+			if ( null !== $cache ) {
+				$cache->forget();
+			}
+		}
 	}
 
 	/**
@@ -252,6 +338,8 @@ final class WordPressTransferSite implements TransferSite {
 	 * @return int
 	 */
 	public function register_attachment( $file, array $fields ) {
+		$this->forget();
+
 		$id = (int) apply_filters( 'books_transfer_register_attachment', 0, (string) $file );
 		$id = $id > 0 ? $id : (int) apply_filters( self::MEDIA_HELPER_FILTER, 0, (string) $file );
 
@@ -338,6 +426,8 @@ final class WordPressTransferSite implements TransferSite {
 	 * @return int
 	 */
 	public function write( $id, array $fields ) {
+		$this->forget();
+
 		// The index is written by the transfer too: a module that reads the posts when they are saved is asked to leave these writes alone (slice 237g).
 		do_action( 'books_transfer_writing' );
 
@@ -462,6 +552,8 @@ final class WordPressTransferSite implements TransferSite {
 	 * @return bool
 	 */
 	public function discard( $id ) {
+		$this->forget();
+
 		$trashed = wp_trash_post( (int) $id );
 
 		return $trashed instanceof \WP_Post;

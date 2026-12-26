@@ -328,7 +328,15 @@ class IndexTransferDbTest extends Otherguise_Test_Database_Case {
 			)
 		);
 
-		$report = $this->service( true )->import( $this->block(), array( 'g1' => 11, 'g2' => 12 ), false, false );
+		$report = $this->service( true )->import(
+			$this->block(),
+			array(
+				'g1' => 11,
+				'g2' => 12,
+			),
+			false,
+			false
+		);
 
 		$this->assertSame( array( 'post/link|albepierre' ), $report['motifs_updated'] );
 		$this->assertSame( array( 'label' => 'Albepierre' ), $this->target_designations->get( $id )['evidence'] );
