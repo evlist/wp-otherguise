@@ -319,7 +319,14 @@ class IndexTransferDbTest extends Otherguise_Test_Database_Case {
 	public function test_an_existing_motif_gets_the_evidence_of_the_file(): void {
 		$this->source();
 
-		$id = $this->target_designations->create( 'post/link|albepierre', 'post/link', array( 'kind' => 'any', 'levels' => array( 'x' ) ) );
+		$id = $this->target_designations->create(
+			'post/link|albepierre',
+			'post/link',
+			array(
+				'kind'   => 'any',
+				'levels' => array( 'x' ),
+			)
+		);
 
 		$report = $this->service( true )->import( $this->block(), array( 'g1' => 11, 'g2' => 12 ), false, false );
 
