@@ -45,7 +45,7 @@ interface TransferSite {
 	public function find( $guid );
 
 	/**
-	 * Describes an attachment: `guid`, `file` (relative to the uploads), `mime`, `title`; null when it is not one.
+	 * Describes an attachment: `guid`, `file` (relative to the uploads), `mime`, `title`, `caption`, `alt`, `date`; null when it is not one.
 	 *
 	 * @param int $id Attachment.
 	 * @return array<string, string>|null
@@ -53,13 +53,41 @@ interface TransferSite {
 	public function attachment( $id );
 
 	/**
-	 * The attachment of this site that stands for a guid, or else for a file. 0 for none.
+	 * The attachment of this site that stands for a file (relative to the uploads: the first thing looked at, a guid holds the address of a site), or else for a guid. 0 for none.
 	 *
 	 * @param string $guid Guid of the source.
 	 * @param string $file File, relative to the uploads.
 	 * @return int
 	 */
 	public function find_attachment( $guid, $file );
+
+	/**
+	 * The post of a type that has a slug (and the same parent), whatever its guid. 0 for none.
+	 *
+	 * @param string $type   Post type.
+	 * @param string $slug   Slug.
+	 * @param int    $parent Parent (0 for none).
+	 * @return int
+	 */
+	public function find_slug( $type, $slug, $parent );
+
+	/**
+	 * Whether a file exists under the uploads directory (a path relative to it).
+	 *
+	 * @param string $file File.
+	 * @return bool
+	 */
+	public function has_file( $file );
+
+	/**
+	 * Registers a file that exists in the uploads directory but not in the library (through the filter `books_transfer_register_attachment`, which a media plugin answers) and gives it
+	 * the title, caption, alternative text and date of the file. 0 when nothing registers it.
+	 *
+	 * @param string               $file   File, relative to the uploads.
+	 * @param array<string, mixed> $fields `title`, `caption`, `alt`, `date`.
+	 * @return int
+	 */
+	public function register_attachment( $file, array $fields );
 
 	/**
 	 * Describes a term: `taxonomy` and `slug`; null when there is none.

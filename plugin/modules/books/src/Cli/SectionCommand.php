@@ -451,14 +451,17 @@ final class SectionCommand {
 	 * : Status of the posts that are created (default: the status of the file). A post that exists keeps its status.
 	 *
 	 * [--dry-run]
-	 * : Say what would be done, write nothing.
+	 * : Say what would be done, write nothing. The exit code is not zero when the real import would be refused.
+	 *
+	 * [--allow-missing-media]
+	 * : Go on although a media file of the file is nowhere on this site (the import is refused otherwise: the PDF would not be the same).
 	 *
 	 * @param array $args       Positional arguments.
 	 * @param array $assoc_args Named arguments.
 	 * @return void
 	 */
 	public function import( $args, $assoc_args ) {
-		$this->walk( (string) ( $args[0] ?? '' ), isset( $assoc_args['dry-run'] ), (string) ( $assoc_args['status'] ?? '' ) );
+		$this->walk( (string) ( $args[0] ?? '' ), isset( $assoc_args['dry-run'] ), (string) ( $assoc_args['status'] ?? '' ), isset( $assoc_args['allow-missing-media'] ) );
 	}
 
 	/**
@@ -467,26 +470,27 @@ final class SectionCommand {
 	 * @param string $file   The file.
 	 * @param bool   $dry    Write nothing.
 	 * @param string $status Status of the new posts.
+	 * @param bool   $allow  Go on although a media file is missing.
 	 * @return void
 	 */
-	private function walk( $file, $dry, $status ) {
+	private function walk( $file, $dry, $status, $allow = false ) {
 		if ( null === $this->transfer ) {
 			( $this->fail )( 'The transfer of a section is not available here.' );
 			return;
 		}
 
-		$done = $this->transfer->import( $file, $dry, $status );
+		$done = $this->transfer->import( $file, $dry, $status, array( 'allow_missing_media' => $allow ) );
 
-		if ( ! $done['ok'] ) {
-			( $this->fail )( $done['error'] );
-			return;
+		if ( isset( $done['uid'] ) ) {
+			( $this->log )( 'Uid: ' . $done['uid'] );
 		}
 
-		( $this->log )( 'Uid: ' . $done['uid'] );
-
 		foreach ( array(
+			'conflicts'           => 'The file and this site contradict each other',
+			'renamed'             => 'Posts that the guid finds under another slug',
+			'registered'          => 'Media files registered in the library',
 			'diverged'            => 'Modified on this site after the last synchronisation (their content is replaced, the old one stays a revision)',
-			'missing_attachments' => 'Attachments this site does not have (nothing is copied)',
+			'missing_attachments' => 'Media files that exist nowhere on this site (nothing is copied)',
 			'missing_parents'     => 'Posts whose parent is not found',
 			'unmapped_ids'        => 'Ids in blocks that match no attachment of the file',
 			'terms_created'       => 'Terms ' . ( $dry ? 'to create' : 'created' ),
@@ -495,9 +499,14 @@ final class SectionCommand {
 			'absolute'            => 'Absolute addresses still in the text',
 			'missing_projects'    => 'Projects of the section that this site does not have (export with --with-projects to move them)',
 		) as $key => $label ) {
-			if ( array() !== $done[ $key ] ) {
+			if ( array() !== ( $done[ $key ] ?? array() ) ) {
 				( $this->log )( $label . ': ' . implode( '; ', array_map( 'strval', $done[ $key ] ) ) );
 			}
+		}
+
+		if ( ! $done['ok'] ) {
+			( $this->fail )( $done['error'] );
+			return;
 		}
 
 		( $this->success )(

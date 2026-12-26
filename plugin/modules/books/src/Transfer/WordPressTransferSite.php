@@ -155,10 +155,13 @@ final class WordPressTransferSite implements TransferSite {
 		}
 
 		return array(
-			'guid'  => (string) $post->guid,
-			'file'  => (string) get_post_meta( $post->ID, '_wp_attached_file', true ),
-			'mime'  => (string) $post->post_mime_type,
-			'title' => (string) $post->post_title,
+			'guid'    => (string) $post->guid,
+			'file'    => (string) get_post_meta( $post->ID, '_wp_attached_file', true ),
+			'mime'    => (string) $post->post_mime_type,
+			'title'   => (string) $post->post_title,
+			'caption' => (string) $post->post_excerpt,
+			'alt'     => (string) get_post_meta( $post->ID, '_wp_attachment_image_alt', true ),
+			'date'    => (string) $post->post_date_gmt,
 		);
 	}
 
@@ -170,24 +173,111 @@ final class WordPressTransferSite implements TransferSite {
 	 * @return int
 	 */
 	public function find_attachment( $guid, $file ) {
-		$id = $this->by_guid( $guid, '+' );
+		if ( '' !== (string) $file ) {
+			$found = get_posts(
+				array(
+					'post_type'   => 'attachment',
+					'post_status' => 'any',
+					'meta_key'    => '_wp_attached_file',
+					'meta_value'  => (string) $file,
+					'fields'      => 'ids',
+					'numberposts' => 1,
+				)
+			);
 
-		if ( $id > 0 || '' === (string) $file ) {
-			return $id;
+			if ( array() !== $found ) {
+				return (int) $found[0];
+			}
 		}
 
+		return '' === (string) $guid ? 0 : $this->by_guid( $guid, '+' );
+	}
+
+	/**
+	 * The post of a type that has a slug and a parent.
+	 *
+	 * @param string $type   Post type.
+	 * @param string $slug   Slug.
+	 * @param int    $parent Parent.
+	 * @return int
+	 */
+	public function find_slug( $type, $slug, $parent ) {
 		$found = get_posts(
 			array(
-				'post_type'   => 'attachment',
+				'post_type'   => (string) $type,
 				'post_status' => 'any',
-				'meta_key'    => '_wp_attached_file',
-				'meta_value'  => (string) $file,
+				'name'        => (string) $slug,
 				'fields'      => 'ids',
-				'numberposts' => 1,
+				'numberposts' => -1,
 			)
 		);
 
-		return array() === $found ? 0 : (int) $found[0];
+		foreach ( $found as $id ) {
+			$post = get_post( (int) $id );
+
+			if ( $post instanceof \WP_Post && (int) $post->post_parent === (int) $parent ) {
+				return (int) $id;
+			}
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Whether a file exists under the uploads directory.
+	 *
+	 * @param string $file File, relative to the uploads.
+	 * @return bool
+	 */
+	public function has_file( $file ) {
+		$uploads = wp_upload_dir( null, false );
+
+		if ( '' === (string) $file || false !== strpos( (string) $file, '..' ) || ! empty( $uploads['error'] ) ) {
+			return false;
+		}
+
+		return is_file( rtrim( (string) $uploads['basedir'], '/' ) . '/' . ltrim( (string) $file, '/' ) );
+	}
+
+	/**
+	 * Registers a file of the uploads in the library, through the filter that a media plugin answers.
+	 *
+	 * @param string               $file   File, relative to the uploads.
+	 * @param array<string, mixed> $fields `title`, `caption`, `alt`, `date`.
+	 * @return int
+	 */
+	public function register_attachment( $file, array $fields ) {
+		$id = (int) apply_filters( 'books_transfer_register_attachment', 0, (string) $file );
+
+		if ( $id <= 0 || 'attachment' !== get_post_type( $id ) ) {
+			return 0;
+		}
+
+		$update = array( 'ID' => $id );
+
+		foreach ( array(
+			'title'   => 'post_title',
+			'caption' => 'post_excerpt',
+		) as $key => $column ) {
+			if ( '' !== (string) ( $fields[ $key ] ?? '' ) ) {
+				$update[ $column ] = (string) $fields[ $key ];
+			}
+		}
+
+		if ( '' !== (string) ( $fields['date'] ?? '' ) ) {
+			$update['post_date_gmt'] = (string) $fields['date'];
+			$update['post_date']     = get_date_from_gmt( (string) $fields['date'] );
+		}
+
+		if ( count( $update ) > 1 ) {
+			wp_update_post( wp_slash( $update ) );
+		}
+
+		if ( '' !== (string) ( $fields['alt'] ?? '' ) ) {
+			update_post_meta( $id, '_wp_attachment_image_alt', wp_slash( (string) $fields['alt'] ) );
+		}
+
+		return $id;
 	}
 
 	/**

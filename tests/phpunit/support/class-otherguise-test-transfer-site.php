@@ -95,6 +95,20 @@ final class Otherguise_Test_Transfer_Site implements TransferSite {
 	public $next = 1000;
 
 	/**
+	 * The files that exist under the uploads of this site.
+	 *
+	 * @var string[]
+	 */
+	public $files = array();
+
+	/**
+	 * Whether a media plugin registers a file that is on the disk.
+	 *
+	 * @var bool
+	 */
+	public $register = true;
+
+	/**
 	 * Adds a post.
 	 *
 	 * @param int                  $id     Id.
@@ -212,18 +226,71 @@ final class Otherguise_Test_Transfer_Site implements TransferSite {
 	 */
 	public function find_attachment( $guid, $file ) {
 		foreach ( $this->attachments as $id => $info ) {
-			if ( $info['guid'] === $guid ) {
-				return (int) $id;
-			}
-		}
-
-		foreach ( $this->attachments as $id => $info ) {
 			if ( '' !== $file && $info['file'] === $file ) {
 				return (int) $id;
 			}
 		}
 
+		foreach ( $this->attachments as $id => $info ) {
+			if ( '' !== $guid && $info['guid'] === $guid ) {
+				return (int) $id;
+			}
+		}
+
 		return 0;
+	}
+
+	/**
+	 * The post of a slug.
+	 *
+	 * @param string $type   Type.
+	 * @param string $slug   Slug.
+	 * @param int    $parent Parent.
+	 * @return int
+	 */
+	public function find_slug( $type, $slug, $parent ) {
+		foreach ( $this->posts as $id => $post ) {
+			if ( $post['type'] === $type && $post['slug'] === $slug && (int) $post['parent'] === (int) $parent && ! in_array( $id, $this->trashed, true ) ) {
+				return (int) $id;
+			}
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Whether a file exists on the disk (the files of the test).
+	 *
+	 * @param string $file File.
+	 * @return bool
+	 */
+	public function has_file( $file ) {
+		return in_array( $file, $this->files, true );
+	}
+
+	/**
+	 * Registers a file that is on the disk.
+	 *
+	 * @param string               $file   File.
+	 * @param array<string, mixed> $fields Fields.
+	 * @return int
+	 */
+	public function register_attachment( $file, array $fields ) {
+		if ( ! $this->register || ! $this->has_file( $file ) ) {
+			return 0;
+		}
+
+		$id                       = ++$this->next;
+		$this->attachments[ $id ] = array_merge(
+			array(
+				'guid' => 'https://prod.example/wp-content/uploads/' . $file,
+				'file' => $file,
+				'mime' => 'image/jpeg',
+			),
+			$fields
+		);
+
+		return $id;
 	}
 
 	/**

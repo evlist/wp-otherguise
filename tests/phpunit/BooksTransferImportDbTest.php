@@ -213,7 +213,7 @@ class BooksTransferImportDbTest extends Otherguise_Test_Transfer_Case {
 			'title' => 'a',
 		);
 
-		$report  = $this->import( $this->document() );
+		$report  = ( new SectionImporter( $this->statements(), $this->target ) )->run( $this->document(), false, '', array( 'allow_missing_media' => true ) );
 		$content = $this->target->read( $this->target->find( 'https://testing.example/?p=1' ) );
 
 		$this->assertStringContainsString( '{"id":77}', $content['content'] );
@@ -341,5 +341,125 @@ class BooksTransferImportDbTest extends Otherguise_Test_Transfer_Case {
 		$this->assertCount( 5, $this->target->trashed );
 		$this->assertNotContains( $existing, $this->target->trashed );
 		$this->assertSame( array(), $importer->undo( $document['uid'], false )['posts'] );
+	}
+
+	/**
+	 * A guid that this site does not know, whose slug another post holds, is a doubt: nothing is written.
+	 *
+	 * @return void
+	 */
+	public function test_a_slug_held_by_another_post_stops_the_import(): void {
+		$this->target->add(
+			2500,
+			array(
+				'guid' => 'https://prod.example/?p=2500',
+				'slug' => 'post-2',
+			)
+		);
+
+		$report = $this->import( $this->document() );
+
+		$this->assertFalse( $report['ok'] );
+		$this->assertCount( 1, $report['conflicts'] );
+		$this->assertStringContainsString( 'post-2', $report['conflicts'][0] );
+		$this->assertSame( array( 2500 ), array_keys( $this->target->posts ) );
+	}
+
+	/**
+	 * A guid found under another slug is reported and the post is updated; a post whose slug another post holds is a doubt.
+	 *
+	 * @return void
+	 */
+	public function test_a_renamed_post_is_reported(): void {
+		$document = $this->document();
+
+		$this->import( $document );
+
+		$id = $this->target->find( 'https://testing.example/?p=2' );
+
+		$this->target->posts[ $id ]['slug'] = 'old-slug';
+
+		$report = $this->import( $document );
+
+		$this->assertTrue( $report['ok'] );
+		$this->assertCount( 1, $report['renamed'] );
+		$this->assertSame( 'post-2', $this->target->read( $id )['slug'] );
+
+		$this->target->add(
+			2600,
+			array(
+				'guid' => 'https://prod.example/?p=2600',
+				'slug' => 'old-slug',
+			)
+		);
+		$this->target->posts[ $id ]['slug'] = 'x';
+
+		$this->target->add(
+			2601,
+			array(
+				'guid' => 'https://prod.example/?p=2601',
+				'slug' => 'post-2',
+			)
+		);
+
+		$this->assertFalse( $this->import( $document )['ok'] );
+	}
+
+	/**
+	 * A media that exists in the uploads but not in the library is registered; one that is nowhere refuses the import, unless it is allowed.
+	 *
+	 * @return void
+	 */
+	public function test_media_registered_or_missing(): void {
+		$this->attachment( 7, 'a.jpg' );
+		$this->attachment( 8, 'b.jpg' );
+		$this->site->attachments[7]['caption'] = 'A caption';
+		$this->site->posts[1]['content']       = '<!-- wp:image {"id":7} --><img class="wp-image-7"/><!-- /wp:image --><!-- wp:image {"id":8} --><img class="wp-image-8"/><!-- /wp:image -->';
+
+		$document = $this->document();
+
+		$this->target->files = array( 'a.jpg' );
+
+		$dry = $this->import( $document, true );
+
+		$this->assertFalse( $dry['ok'] );
+		$this->assertSame( array( 'a.jpg' ), $dry['registered'] );
+		$this->assertSame( array( 'b.jpg' ), $dry['missing_attachments'] );
+		$this->assertSame( array(), $this->target->attachments );
+
+		$refused = $this->import( $document );
+
+		$this->assertFalse( $refused['ok'] );
+		$this->assertSame( array(), $this->target->posts );
+
+		$report = ( new SectionImporter( $this->statements(), $this->target ) )->run( $document, false, '', array( 'allow_missing_media' => true ) );
+		$new    = $this->target->find_attachment( '', 'a.jpg' );
+
+		$this->assertTrue( $report['ok'] );
+		$this->assertGreaterThan( 0, $new );
+		$this->assertSame( 'A caption', $this->target->attachments[ $new ]['caption'] );
+		$this->assertStringContainsString( '{"id":' . $new . '}', $this->target->read( $this->target->find( 'https://testing.example/?p=1' ) )['content'] );
+	}
+
+	/**
+	 * A file is found by its path before its guid.
+	 *
+	 * @return void
+	 */
+	public function test_a_media_is_found_by_its_path_first(): void {
+		$this->target->attachments[90] = array(
+			'guid' => 'https://prod.example/other',
+			'file' => 'a.jpg',
+			'mime' => 'image/jpeg',
+			'title' => '',
+		);
+		$this->target->attachments[91] = array(
+			'guid' => 'https://testing.example/wp-content/uploads/a.jpg',
+			'file' => 'elsewhere.jpg',
+			'mime' => 'image/jpeg',
+			'title' => '',
+		);
+
+		$this->assertSame( 90, $this->target->find_attachment( 'https://testing.example/wp-content/uploads/a.jpg', 'a.jpg' ) );
 	}
 }

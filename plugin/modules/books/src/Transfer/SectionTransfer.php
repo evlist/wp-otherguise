@@ -151,34 +151,36 @@ final class SectionTransfer {
 	 * @return array<string, mixed>
 	 */
 	public function check( $path ) {
-		return $this->read_file( (string) $path, true, '' );
+		return $this->read_file( (string) $path, true, '', array() );
 	}
 
 	/**
 	 * Imports a file: its posts, their meta, terms and relations.
 	 *
-	 * @param string $path   The file.
-	 * @param bool   $dry    Write nothing.
-	 * @param string $status Status of the posts that are created ('' for the status of the file).
+	 * @param string               $path   The file.
+	 * @param bool                 $dry    Write nothing.
+	 * @param string               $status Status of the posts that are created ('' for the status of the file).
+	 * @param array<string, mixed> $options `allow_missing_media`.
 	 * @return array<string, mixed>
 	 */
-	public function import( $path, $dry = false, $status = '' ) {
+	public function import( $path, $dry = false, $status = '', array $options = array() ) {
 		if ( '' !== $status && ! in_array( $status, array( 'draft', 'pending', 'private', 'publish', 'future' ), true ) ) {
 			return $this->refusal( '--status: draft, pending, private, publish or future.' );
 		}
 
-		return $this->read_file( (string) $path, (bool) $dry, $status );
+		return $this->read_file( (string) $path, (bool) $dry, $status, $options );
 	}
 
 	/**
 	 * Reads the file and walks it.
 	 *
-	 * @param string $path   The file.
-	 * @param bool   $dry    Write nothing.
-	 * @param string $status Status of the posts that are created.
+	 * @param string               $path   The file.
+	 * @param bool                 $dry    Write nothing.
+	 * @param string               $status Status of the posts that are created.
+	 * @param array<string, mixed> $options `allow_missing_media`.
 	 * @return array<string, mixed>
 	 */
-	private function read_file( $path, $dry, $status ) {
+	private function read_file( $path, $dry, $status, array $options ) {
 		if ( '' === $path || ! is_file( $path ) || ! is_readable( $path ) ) {
 			return $this->refusal( 'The file "' . $path . '" cannot be read.' );
 		}
@@ -190,7 +192,7 @@ final class SectionTransfer {
 			return $this->refusal( $problem );
 		}
 
-		return ( new SectionImporter( $this->statements, $this->site ) )->run( $document, $dry, $status );
+		return ( new SectionImporter( $this->statements, $this->site ) )->run( $document, $dry, $status, $options );
 	}
 
 	/**

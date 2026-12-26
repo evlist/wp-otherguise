@@ -86,9 +86,10 @@ final class SectionImporter {
 	 * @param array<string, mixed> $document The decoded file.
 	 * @param bool                 $dry      Write nothing.
 	 * @param string               $status   Status of the posts that are created ('' for the status of the file).
-	 * @return array<string, mixed> The report.
+	 * @param array<string, mixed> $options  `allow_missing_media`: go on although a file of the file is nowhere on this site.
+	 * @return array<string, mixed> The report. `ok` is false (and `error` says why) when the import is refused: nothing was written then.
 	 */
-	public function run( array $document, $dry, $status = '' ) {
+	public function run( array $document, $dry, $status = '', array $options = array() ) {
 		$report = array(
 			'ok'                  => true,
 			'dry_run'             => (bool) $dry,
@@ -106,6 +107,9 @@ final class SectionImporter {
 			'failed_relations'    => array(),
 			'absolute'            => array(),
 			'missing_projects'    => array(),
+			'registered'          => array(),
+			'conflicts'           => array(),
+			'renamed'             => array(),
 		);
 
 		if ( empty( $document['with_projects'] ) ) {
@@ -117,9 +121,20 @@ final class SectionImporter {
 		}
 
 		$addresses = array_merge( $this->site->addresses(), array() );
-		$files     = $this->files( (array) ( $document['attachments'] ?? array() ), $report );
 		$ids       = array();
 		$made      = 0;
+
+		$this->conflicts( $document['posts'], $report );
+
+		$files = $this->files( (array) ( $document['attachments'] ?? array() ), $dry, $report );
+
+		if ( array() !== $report['conflicts'] ) {
+			return $this->refused( $report, 'The file and this site contradict each other on ' . count( $report['conflicts'] ) . ' post(s): nothing was written.' );
+		}
+
+		if ( array() !== $report['missing_attachments'] && empty( $options['allow_missing_media'] ) ) {
+			return $this->refused( $report, count( $report['missing_attachments'] ) . ' file(s) of the file are nowhere on this site: the PDF would not be the same. Nothing was written (--allow-missing-media goes on anyway).' );
+		}
 
 		foreach ( $this->ordered( $document['posts'] ) as $post ) {
 			$guid   = (string) $post['guid'];
@@ -196,26 +211,78 @@ final class SectionImporter {
 	}
 
 	/**
-	 * The attachments of the file, as `source id => target id` (0 when this site has none), and the report of those that are missing.
+	 * Marks the report as a refusal.
+	 *
+	 * @param array<string, mixed> $report  The report.
+	 * @param string               $message Why.
+	 * @return array<string, mixed>
+	 */
+	private function refused( array $report, $message ) {
+		$report['ok']    = false;
+		$report['error'] = $message;
+
+		return $report;
+	}
+
+	/**
+	 * What a post of the file contradicts on this site, before anything is written. The guid says which post is meant; the slug and the id of the source are the checks:
+	 * a guid this site does not know whose slug another post holds, or a guid that finds a post while another post holds the slug, is a **doubt**, and a doubt stops the import.
+	 * A post that the guid finds under another slug is only reported (`renamed`).
+	 *
+	 * @param array<int, array<string, mixed>> $posts  The posts of the file.
+	 * @param array<string, mixed>             $report The report.
+	 * @return void
+	 */
+	private function conflicts( array $posts, array &$report ) {
+		foreach ( $posts as $post ) {
+			$guid   = (string) $post['guid'];
+			$slug   = (string) ( $post['slug'] ?? '' );
+			$found  = $this->site->find( $guid );
+			$parent = null === ( $post['parent'] ?? null ) ? 0 : $this->site->find( (string) $post['parent'] );
+			$holder = '' === $slug ? 0 : $this->site->find_slug( (string) $post['type'], $slug, $parent );
+
+			if ( $found > 0 && $holder > 0 && $holder !== $found ) {
+				$report['conflicts'][] = $guid . ' (' . $slug . '): the guid is the post ' . $found . ' but the slug is held by the post ' . $holder;
+			} elseif ( 0 === $found && $holder > 0 ) {
+				$report['conflicts'][] = $guid . ' (' . $slug . '): the guid is unknown here but the slug is held by the post ' . $holder . ' (the file says id ' . (int) ( $post['source_id'] ?? 0 ) . ')';
+			} elseif ( $found > 0 && '' !== $slug && (string) ( $this->site->read( $found )['slug'] ?? '' ) !== $slug ) {
+				$report['renamed'][] = $guid . ' ' . (string) $this->site->read( $found )['slug'] . ' -> ' . $slug;
+			}
+		}
+	}
+
+	/**
+	 * The attachments of the file, as `source id => target id` and `guid => target id` (0 when this site has none). A file is looked for by its path under the uploads first
+	 * (a guid holds the address of a site); a file that is on the disk but not in the library is registered (a dry run only says it would be); a file that is nowhere is missing.
 	 *
 	 * @param array<int, mixed>    $attachments The attachments of the file.
+	 * @param bool                 $dry         Register nothing.
 	 * @param array<string, mixed> $report      The report.
 	 * @return array{by_id:array<int,int>, by_guid:array<string,int>}
 	 */
-	private function files( array $attachments, array &$report ) {
+	private function files( array $attachments, $dry, array &$report ) {
 		$found = array(
 			'by_id'   => array(),
 			'by_guid' => array(),
 		);
 
 		foreach ( $attachments as $file ) {
-			$id = $this->site->find_attachment( (string) ( $file['guid'] ?? '' ), (string) ( $file['file'] ?? '' ) );
+			$path = (string) ( $file['file'] ?? '' );
+			$id   = $this->site->find_attachment( (string) ( $file['guid'] ?? '' ), $path );
 
-			$found['by_id'][ (int) ( $file['source_id'] ?? 0 ) ] = $id;
-			$found['by_guid'][ (string) ( $file['guid'] ?? '' ) ] = $id;
+			if ( 0 === $id && '' !== $path && $this->site->has_file( $path ) ) {
+				$id = $dry ? -1 : $this->site->register_attachment( $path, (array) $file );
+
+				if ( 0 !== $id ) {
+					$report['registered'][] = $path;
+				}
+			}
+
+			$found['by_id'][ (int) ( $file['source_id'] ?? 0 ) ]  = max( 0, $id );
+			$found['by_guid'][ (string) ( $file['guid'] ?? '' ) ] = max( 0, $id );
 
 			if ( 0 === $id ) {
-				$report['missing_attachments'][] = (string) ( $file['file'] ?? $file['guid'] ?? '' );
+				$report['missing_attachments'][] = '' !== $path ? $path : (string) ( $file['guid'] ?? '' );
 			}
 		}
 
