@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 237 — the section transfer, completed to give the same PDF
 
-Status: **in progress** (237a to 237c coded, 237d to do). Dependencies: 236 (the transfer), 223 (sections), the Media module, Media Helper (for the missing media), the Index module. Requested on 2026-12-26 by the infrastructure session ("Shared room") before the rollout 020; Eric said **go** with these choices: **missing media are added** (Media Helper gets a command), **associations that no longer exist on the source are removed by default**, **the whole index of the section is transported, not only what was made by hand** (changed by Eric on 2026-12-26, before 237c was coded), and the **rehearsal is done between testing and staging** by Eric (no session has access to a server).
+Status: **coded** (237a to 237c), 237d is a list; the rehearsal is Eric's. Dependencies: 236 (the transfer), 223 (sections), the Media module, Media Helper (for the missing media), the Index module. Requested on 2026-12-26 by the infrastructure session ("Shared room") before the rollout 020; Eric said **go** with these choices: **missing media are added** (Media Helper gets a command), **associations that no longer exist on the source are removed by default**, **the whole index of the section is transported, not only what was made by hand** (changed by Eric on 2026-12-26, before 237c was coded), and the **rehearsal is done between testing and staging** by Eric (no session has access to a server).
 
 ## Why
 
@@ -60,9 +60,28 @@ Eric's decision (2026-12-26): **all of the index** that concerns the posts of th
 - Reading by the page job: read in `Observations::sync()` — a reading rewrites **only the observations of its own source**, matched by motif, and converges on what the page says. With the same page content it gives the observations that were imported; it changes them only if the page differs. So no pause of the job is needed; running `wp otherguise index pages` once on the target is a way to check that the PDF does not move (to be tried by Eric; never tried on a real site).
 - Not covered: topics and motifs the target has and the file has not stay (no deletion); an observation or mention of another post than the exported ones is never touched.
 
-### 237d — what else changes the PDF
+### 237d — what else changes the PDF (a list, not code)
 
-A list (a document, then a `wp otherguise books section settings` read-only comparison command if it is cheap) of the options and rows that change the PDF and are **not** carried by the transfer: page format and printer profile settings, the style sheets and variants of the modes, the templates of the child theme, the Media Helper and Otherguise options. For each: where it lives, whether the rollout script has to **compare** or **copy** it.
+Decided here: **no comparison command for now**. The list is built from the options and hooks found in the code (2026-12-26); each line says where the setting lives and what the rollout script should do: **compare** (read on both sites, stop on a difference) or **copy** (the value is part of what production must have). A value marked *address* may legitimately differ.
+
+| Setting | Where | Effect on the PDF | Rollout |
+|---|---|---|---|
+| Page format and margins | option `books_page_format` | size and margins of every page | **compare**, copy if different |
+| Renderer: wait, print media, retention | option `books_renderer` (slice 220) | when the page is considered ready, the media the page is printed with | **compare** (server address and site address: *address*, may differ) |
+| Gotenberg version/configuration | the server itself, outside WordPress | fonts, pagination | **compare by hand** (not readable by the plugin) |
+| Modes enabled | option `modes_settings` | without it `?mode=print` does nothing | **compare** |
+| Modes, variants of templates, stylesheets of each mode | data of the Modes module (declared in the administration; hooks `modes_register_modes`, `modes_add_stylesheet`) | the print layout itself | **copy or compare**: not carried by the transfer; how they are stored was not read for this list, to be checked before the rollout |
+| Default templates per type | option `modes_default_templates` | only the template a *new* post starts with: no effect on existing posts | ignore |
+| Templates and template parts of the child theme | repository `wp-twenty-twenty-five-printable`, deployed by its own rollout tag | layout of every page | **compare the tag** on both sites |
+| Items of the block `books/section-list` | option `books_list_items` + filter | which parts an editor may choose; the choice itself is in the post | **compare** |
+| Wiki rules of the tree | option/meta `wiki_rules` | addresses and titles, if the PDF contains links to the tree | **compare** |
+| Index sources and Wikidata class table | options `index_sources`, `index_wikidata_classes` | decide what a *re-reading* of the pages derives; the transported index itself is not affected | **compare** (only matters if the reading job runs) |
+| Index kinds | terms of `index_kind`, seeded by the plugin | the kind of a topic is matched by slug | **compare** that the same plugin version runs |
+| Merged topics ignored | option `index_not_duplicates` | only proposals of merges | ignore |
+| Plugin and theme versions, Media Helper version | tags `rollout-N` | everything | **compare** (the rollout already tags them) |
+| Fonts, images and stylesheets files | uploads and theme files | rendering | covered by the media transfer only for attachments; theme files by the theme tag |
+
+Not read and therefore **not in the list**: options of the Media module and of Media Helper that change image sizes or captions in the page, the registered image sizes of the theme, and any option of a third-party plugin (cache, optimisation) that rewrites the HTML before Gotenberg reads it. The comparison of the two PDFs by Eric (rehearsal testing → staging) is what will reveal them.
 
 ## Exit codes and automation
 
