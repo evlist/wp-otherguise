@@ -10,6 +10,7 @@
 
 namespace Otherguise\Books\Pdf;
 
+use Otherguise\Books\Render\PassToken;
 use Otherguise\Books\Render\Renderer;
 use Otherguise\Books\Settings\PageFormat;
 use Otherguise\Books\Settings\RendererSettings;
@@ -132,6 +133,13 @@ final class PdfJobs {
 	private $merge_token;
 
 	/**
+	 * Receives a post id; returns the pass token for the rendering server, or an empty string.
+	 *
+	 * @var callable
+	 */
+	private $pass;
+
+	/**
 	 * Receives the name of an event and its fields; writes them in the log of the merge.
 	 *
 	 * @var callable
@@ -171,8 +179,9 @@ final class PdfJobs {
 	 * @param callable|null    $log           Receives an event and its fields; writes the log of the merge (nothing by default).
 	 * @param callable|null    $recall        Receives a post id, a mode and a project; returns the map of the pages of the last numbered PDF of that book, or an empty array (none by default).
 	 * @param callable|null    $remember      Receives a post id, a mode, a project and a map of the pages; keeps it for the next numbered PDF of that book (nothing by default).
+	 * @param callable|null    $pass          Receives a post id; returns the token that lets the rendering server through a site that is closed to visitors, or an empty string (slice 238; none by default).
 	 */
-	public function __construct( RendererSettings $settings, PageFormat $format, PdfStore $store, JobState $state, $post_info, $mode_exists, $url_for, $make_renderer, $schedule, $now = null, $reach = null, $rules = null, $merge_token = null, $log = null, $recall = null, $remember = null ) {
+	public function __construct( RendererSettings $settings, PageFormat $format, PdfStore $store, JobState $state, $post_info, $mode_exists, $url_for, $make_renderer, $schedule, $now = null, $reach = null, $rules = null, $merge_token = null, $log = null, $recall = null, $remember = null, $pass = null ) {
 		$this->settings      = $settings;
 		$this->format        = $format;
 		$this->store         = $store;
@@ -188,6 +197,9 @@ final class PdfJobs {
 		};
 		$this->rules         = $rules ?? static function () {
 			return null;
+		};
+		$this->pass          = $pass ?? static function () {
+			return '';
 		};
 		$this->merge_token   = $merge_token ?? static function () {
 			return '';
@@ -586,6 +598,12 @@ final class PdfJobs {
 
 		if ( '' !== $pages ) {
 			$arguments['books_pages'] = $pages;
+		}
+
+		$pass = (string) ( $this->pass )( $post_id );
+
+		if ( '' !== $pass ) {
+			$arguments[ PassToken::ARGUMENT ] = $pass;
 		}
 
 		return array() === $arguments ? $url : add_query_arg( $arguments, $url );

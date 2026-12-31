@@ -80,6 +80,7 @@ class BooksModuleTest extends TestCase {
 
 		$this->assertSame(
 			array(
+				'othergate_allow_anonymous'          => array( array( 'answer', 10, 2 ) ),
 				'index_section_posts'                => array( array( 'filter', 10, 2 ) ),
 				'admin_init'                         => array( array( 'register', 10, 0 ), array( 'schedule_cleanup', 10, 0 ) ),
 				'admin_menu'                         => array( array( 'add_menu', 10, 0 ), array( 'add_menu', 11, 0 ) ),

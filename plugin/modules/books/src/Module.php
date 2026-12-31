@@ -51,6 +51,7 @@ use Otherguise\Books\Project\Projects;
 use Otherguise\Books\Project\Reference;
 use Otherguise\Books\Project\WordPressProjects;
 use Otherguise\Books\Render\GotenbergClient;
+use Otherguise\Books\Render\PassProvider;
 use Otherguise\Books\Render\InternalHost;
 use Otherguise\Books\Render\SiteAddress;
 use Otherguise\Books\Rest\IndexOptionsRoute;
@@ -174,7 +175,7 @@ final class Module implements ModuleInterface, DescribedModule {
 		$boxes          = new MetaBoxes( array( $this, 'section_titles' ), array( new WordPressProjects(), 'profiles' ), $this->links() );
 		$screens        = new EditScreens( array( $this, 'section_titles' ), array( new WordPressProjects(), 'profiles' ), $this->links() );
 		$styles         = new PrintStyles( $this->projects(), array( $this, 'is_print_request' ) );
-
+		PassProvider::register( $this->add_action );
 		( $this->add_action )( 'index_section_posts', array( new SectionPostsFilter( array( $this, 'sections' ) ), 'filter' ), 10, 2 );
 		( $this->add_action )( 'admin_init', array( $settings, 'register' ), 10, 0 );
 		( $this->add_action )( 'admin_menu', array( $settings, 'add_menu' ), 10, 0 );
@@ -200,12 +201,10 @@ final class Module implements ModuleInterface, DescribedModule {
 		( $this->add_action )( 'wp_head', array( $ratio, 'print_script' ), 0, 0 );
 		$merged = new MergedPrint( $sections, new MergeAccess(), new MergeLog(), null, null, null, static fn( $key, $json ) => self::store()->write_manifest( $key, $json ), static fn( $key ) => self::store()->read_manifest( $key ) );
 		$choices = array( $this, 'mode_choices' );
-		$query  = new UnitsQuery( $sections );
-
 		( $this->add_action )( 'wp_head', array( $merged, 'head' ), 999, 0 );
 		( $this->add_action )( 'wp_footer', array( $merged, 'footer' ), 1, 0 );
 		( $this->add_action )( 'init', array( $this, 'register_section_blocks' ), 10, 0 );
-		( $this->add_action )( 'query_loop_block_query_vars', array( $query, 'filter' ), 10, 2 );
+		( $this->add_action )( 'query_loop_block_query_vars', array( new UnitsQuery( $sections ), 'filter' ), 10, 2 );
 		$this->section_blocks = array(
 			'section-merge' => new SectionMergeBlock( $merged, null, $choices ),
 			'section-toc'   => new SectionTocBlock( $merged, null, $choices ),
@@ -419,7 +418,8 @@ final class Module implements ModuleInterface, DescribedModule {
 			static fn( $post_id, $mode, $project ) => self::page_map( (int) $post_id, (string) $mode, (int) $project ),
 			static function ( $post_id, $mode, $project, array $map ) {
 				self::keep_page_map( (int) $post_id, (string) $mode, (int) $project, $map );
-			}
+			},
+			array( PassProvider::class, 'token_for' )
 		);
 	}
 

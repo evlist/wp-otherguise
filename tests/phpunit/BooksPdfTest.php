@@ -426,9 +426,10 @@ class BooksPdfTest extends TestCase {
 	 * @param callable|null $log Receives an event and its fields (slice 231).
 	 * @param callable|null $recall Receives a post, a mode and a project; returns the map of the pages of the last numbered PDF (slice 228).
 	 * @param callable|null $remember Receives a post, a mode, a project and a map; keeps it (slice 228).
+	 * @param callable|null $pass Receives a post id; returns the pass token for the rendering server (slice 238).
 	 * @return PdfJobs
 	 */
-	private function jobs( array &$calls, array &$scheduled, array $answers = array(), $pages = 2, array $info = array(), $rules = null, $merge_token = null, $log = null, $recall = null, $remember = null ) {
+	private function jobs( array &$calls, array &$scheduled, array $answers = array(), $pages = 2, array $info = array(), $rules = null, $merge_token = null, $log = null, $recall = null, $remember = null, $pass = null ) {
 		$renderer = $this->renderer( $answers, $pages, $calls );
 		$posts    = array(
 			12 => $info + array(
@@ -463,7 +464,8 @@ class BooksPdfTest extends TestCase {
 			$merge_token,
 			$log,
 			$recall,
-			$remember
+			$remember,
+			$pass
 		);
 	}
 
@@ -969,6 +971,27 @@ class BooksPdfTest extends TestCase {
 	/**
 	 * The page that the print server asks for carries the token that lets a section be merged with its units (and the project, when there is
 	 * one); the conversion is written in the log of the merge.
+	 *
+	 * @return void
+	 */
+	public function test_the_address_carries_the_pass_and_the_cache_key_does_not_change(): void {
+		$calls     = array();
+		$scheduled = array();
+		$this->configure();
+
+		$jobs = $this->jobs( $calls, $scheduled, array( '%PDF-1.7 b' ), 2, array(), null, static fn( $post_id ) => 'tok-' . $post_id, null, null, null, static fn( $post_id ) => '12.99.abc' );
+		$jobs->request( 12, 'print' );
+		$jobs->run( ...$scheduled[0] );
+
+		$this->assertSame( 'https://x.test/repos/?mode=print&books_merge_token=tok-12&books_pass=12.99.abc', $calls[0][0] );
+
+		$again = $this->jobs( $calls, $scheduled, array( '%PDF-1.7 c' ), 2, array(), null, static fn( $post_id ) => 'tok-' . $post_id, null, null, null, static fn( $post_id ) => '12.100.def' );
+		$again->request( 12, 'print' );
+		$this->assertCount( 1, $scheduled, 'Another pass for the same post: the PDF made is found, nothing is scheduled again.' );
+	}
+
+	/**
+	 * The merge token and the log.
 	 *
 	 * @return void
 	 */
